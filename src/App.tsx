@@ -9,7 +9,8 @@ import {
   LogOut, Shield, Sparkles, BookOpen, User, 
   HelpCircle, Coffee, Compass, ArrowRightCircle, Sparkle, Eye, Layout, GraduationCap,
   Palette, BarChart3, GraduationCap as CapIcon, Cpu, BookOpenText, Flame, Tv,
-  ClipboardList, ShoppingCart, Lightbulb, Droplets, Diamond
+  ClipboardList, ShoppingCart, Lightbulb, Droplets, Diamond,
+  Search, Filter, CheckCircle2, Clock, PlayCircle, Calendar, Layers
 } from 'lucide-react';
 import { Exam, SystemConfig, UserAccount, Assignment } from './types';
 import { getSystemConfig, saveSystemConfig, getExams, saveExams, getUsers, saveUsers, getAssignments } from './data';
@@ -27,7 +28,7 @@ import AssignmentsView from './components/AssignmentsView';
 import StudentShop from './components/StudentShop';
 import MicroLessonsView from './components/MicroLessonsView';
 import AttendanceManager from './components/AttendanceManager';
-import ExamCountdown from './components/ExamCountdown';
+import ExamCountdown, { parseDateStringToGregorian } from './components/ExamCountdown';
 import AndroidAppHub from './components/AndroidAppHub';
 import { Smartphone, Menu, X, MoreHorizontal, HelpCircle as QuestionIcon, PlusCircle, CheckSquare } from 'lucide-react';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
@@ -300,6 +301,9 @@ export default function App() {
 
   const [selectedExamId, setSelectedExamId] = useState<string | null>(null);
   const [currentView, setCurrentView] = useState<'exams' | 'analysis' | 'study-hub' | 'micro' | 'shop' | 'literary' | 'forum' | 'assignments' | 'settings' | 'conference' | 'attendance' | 'android-hub'>('exams');
+
+  const [studentExamSearch, setStudentExamSearch] = useState<string>('');
+  const [studentExamFilter, setStudentExamFilter] = useState<'all' | 'in_progress' | 'upcoming' | 'completed'>('all');
 
   const [studentProfileName, setStudentProfileName] = useState('');
   const [studentProfilePasscode, setStudentProfilePasscode] = useState('');
@@ -1088,6 +1092,52 @@ export default function App() {
               const examProgressPercent = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
               const urgentExams = assignedExams.filter(e => !e.submissions.some(s => s.studentId === currentUser.id) && isDeadlineWithin24Hours(e.endDate));
 
+              // Helper to calculate exam status
+              const getExamStatus = (exam: Exam): 'in_progress' | 'upcoming' | 'completed' => {
+                const studentSub = exam.submissions.find(s => s.studentId === currentUser.id);
+                if (studentSub) {
+                  return 'completed';
+                }
+                const now = new Date();
+                if (exam.startDate) {
+                  const start = parseDateStringToGregorian(exam.startDate, false);
+                  if (start && now < start) {
+                    return 'upcoming';
+                  }
+                }
+                if (exam.endDate) {
+                  const end = parseDateStringToGregorian(exam.endDate, true);
+                  if (end && now > end) {
+                    return 'completed';
+                  }
+                }
+                return 'in_progress';
+              };
+
+              // Counts for status filters
+              const countAll = assignedExams.length;
+              const countInProgress = assignedExams.filter(e => getExamStatus(e) === 'in_progress').length;
+              const countUpcoming = assignedExams.filter(e => getExamStatus(e) === 'upcoming').length;
+              const countCompleted = assignedExams.filter(e => getExamStatus(e) === 'completed').length;
+
+              // Filter exams by search query & status toggle
+              const filteredExams = assignedExams.filter(exam => {
+                const status = getExamStatus(exam);
+                if (studentExamFilter !== 'all' && status !== studentExamFilter) {
+                  return false;
+                }
+                if (studentExamSearch.trim()) {
+                  const q = studentExamSearch.trim().toLowerCase();
+                  const nameMatch = exam.name.toLowerCase().includes(q);
+                  const subjectMatch = exam.courseSubject.toLowerCase().includes(q);
+                  const descMatch = (exam.description || '').toLowerCase().includes(q);
+                  if (!nameMatch && !subjectMatch && !descMatch) {
+                    return false;
+                  }
+                }
+                return true;
+              });
+
               return (
                 <motion.div
                   key="exams-view"
@@ -1184,11 +1234,116 @@ export default function App() {
                     ) : null}
                   </div>
 
+                  {/* 🔍 Search Bar & Status Filter Header */}
+                  <div className={`p-4 rounded-3xl border shadow-xs space-y-3 transition-all ${activeTheme.cardBg} ${activeTheme.cardBorder}`}>
+                    <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
+                      
+                      {/* Search Bar */}
+                      <div className="relative flex-1">
+                        <Search className="w-4 h-4 text-slate-400 absolute right-3.5 top-3" />
+                        <input
+                          type="text"
+                          value={studentExamSearch}
+                          onChange={(e) => setStudentExamSearch(e.target.value)}
+                          placeholder="جستجوی نام آزمون یا درس (مانند: ریاضی، علوم، ترم اول...)"
+                          className={`w-full pr-10 pl-9 py-2 rounded-2xl text-xs font-extrabold border transition-all focus:outline-hidden focus:ring-2 focus:ring-indigo-500/30 ${
+                            activeTheme.id.includes('dark') || activeTheme.id.includes('galaxy') || activeTheme.id.includes('diamond')
+                              ? 'bg-slate-800/80 text-white border-slate-700 placeholder:text-slate-500'
+                              : 'bg-slate-50 text-slate-800 border-slate-200 placeholder:text-slate-400 focus:bg-white'
+                          }`}
+                        />
+                        {studentExamSearch && (
+                          <button
+                            onClick={() => setStudentExamSearch('')}
+                            className="absolute left-3 top-2 text-slate-400 hover:text-slate-600 p-1 rounded-full cursor-pointer"
+                            title="پاکسازی جستجو"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+
+                      {/* Filter Toggles */}
+                      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0 scrollbar-none">
+                        <button
+                          onClick={() => setStudentExamFilter('all')}
+                          className={`px-3 py-2 rounded-2xl text-[10.5px] font-black flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                            studentExamFilter === 'all'
+                              ? 'bg-indigo-600 text-white shadow-xs'
+                              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
+                          }`}
+                        >
+                          <Layers className="w-3.5 h-3.5" />
+                          <span>همه</span>
+                          <span className={`px-1.5 py-0.2 text-[9px] rounded-full font-mono font-bold ${
+                            studentExamFilter === 'all' ? 'bg-white/20 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'
+                          }`}>
+                            {countAll}
+                          </span>
+                        </button>
+
+                        <button
+                          onClick={() => setStudentExamFilter('in_progress')}
+                          className={`px-3 py-2 rounded-2xl text-[10.5px] font-black flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                            studentExamFilter === 'in_progress'
+                              ? 'bg-emerald-600 text-white shadow-xs'
+                              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
+                          }`}
+                        >
+                          <PlayCircle className="w-3.5 h-3.5" />
+                          <span>در حال برگزاری</span>
+                          <span className={`px-1.5 py-0.2 text-[9px] rounded-full font-mono font-bold ${
+                            studentExamFilter === 'in_progress' ? 'bg-white/20 text-white' : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                          }`}>
+                            {countInProgress}
+                          </span>
+                        </button>
+
+                        <button
+                          onClick={() => setStudentExamFilter('upcoming')}
+                          className={`px-3 py-2 rounded-2xl text-[10.5px] font-black flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                            studentExamFilter === 'upcoming'
+                              ? 'bg-amber-500 text-slate-950 shadow-xs'
+                              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
+                          }`}
+                        >
+                          <Clock className="w-3.5 h-3.5" />
+                          <span>پیش‌رو</span>
+                          <span className={`px-1.5 py-0.2 text-[9px] rounded-full font-mono font-bold ${
+                            studentExamFilter === 'upcoming' ? 'bg-black/10 text-slate-950' : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
+                          }`}>
+                            {countUpcoming}
+                          </span>
+                        </button>
+
+                        <button
+                          onClick={() => setStudentExamFilter('completed')}
+                          className={`px-3 py-2 rounded-2xl text-[10.5px] font-black flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                            studentExamFilter === 'completed'
+                              ? 'bg-purple-600 text-white shadow-xs'
+                              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
+                          }`}
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>تکمیل‌شده</span>
+                          <span className={`px-1.5 py-0.2 text-[9px] rounded-full font-mono font-bold ${
+                            studentExamFilter === 'completed' ? 'bg-white/20 text-white' : 'bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-300'
+                          }`}>
+                            {countCompleted}
+                          </span>
+                        </button>
+                      </div>
+
+                    </div>
+                  </div>
+
                   {/* Title list */}
                   <div className="flex items-center justify-between flex-wrap gap-4">
                     <div>
                       <span className="text-[10px] bg-slate-100 border rounded-md px-2.5 py-1 text-slate-700 font-bold">پایه تحصیلی {currentUser.grade}م دوره اول متوسطه</span>
-                      <h2 className="text-sm font-black text-gray-800 mt-2.5 font-sans">آزمون‌های تخصصی جاری دپارتمان صفی:</h2>
+                      <h2 className="text-sm font-black text-gray-800 mt-2.5 font-sans">
+                        آزمون‌های کتابچه ({filteredExams.length} عنوان):
+                      </h2>
                     </div>
                     
                     {/* Subject labels mini guidance */}
@@ -1214,10 +1369,11 @@ export default function App() {
                     initial="hidden"
                     animate="show"
                   >
-                    {assignedExams.map(exam => {
+                    {filteredExams.map(exam => {
                       const studentSub = exam.submissions.find(s => s.studentId === currentUser.id);
                       const isGraded = studentSub?.status === 'graded';
                       const isUrgent = !studentSub && isDeadlineWithin24Hours(exam.endDate);
+                      const status = getExamStatus(exam);
 
                       return (
                         <motion.div 
@@ -1234,7 +1390,7 @@ export default function App() {
                               }
                             }
                           }}
-                          className={`border rounded-3xl p-5 hover:shadow-md transition-all flex flex-col justify-between h-56 relative overflow-hidden ${
+                          className={`border rounded-3xl p-5 hover:shadow-md transition-all flex flex-col justify-between h-60 relative overflow-hidden ${
                             studentSub && !activeTheme.id.includes('diamond') && !activeTheme.id.includes('emerald') ? 'opacity-85 bg-slate-50/50' : ''
                           } ${activeTheme.cardBg} ${activeTheme.cardBorder}`}
                         >
@@ -1246,10 +1402,28 @@ export default function App() {
 
                           <div className="pt-1">
                             <div className="flex justify-between items-center mb-1">
-                              <div className="flex items-center gap-1.5">
+                              <div className="flex items-center gap-1.5 flex-wrap">
                                 <span className={`text-[9.5px] px-2 py-0.5 rounded font-bold font-sans border ${activeTheme.indicator}`}>
                                   دکترین {exam.courseSubject}
                                 </span>
+
+                                {/* Status Badge */}
+                                {status === 'completed' && (
+                                  <span className="text-[8.5px] bg-purple-100 text-purple-700 dark:bg-purple-900/50 dark:text-purple-300 font-bold px-1.5 py-0.5 rounded-md flex items-center gap-0.5">
+                                    <CheckCircle2 className="w-3 h-3" /> تکمیل‌شده
+                                  </span>
+                                )}
+                                {status === 'upcoming' && (
+                                  <span className="text-[8.5px] bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300 font-bold px-1.5 py-0.5 rounded-md flex items-center gap-0.5">
+                                    <Clock className="w-3 h-3" /> پیش‌رو
+                                  </span>
+                                )}
+                                {status === 'in_progress' && (
+                                  <span className="text-[8.5px] bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300 font-bold px-1.5 py-0.5 rounded-md flex items-center gap-0.5">
+                                    <PlayCircle className="w-3 h-3" /> در حال برگزاری
+                                  </span>
+                                )}
+
                                 {isUrgent && (
                                   <span className="text-[8.5px] bg-rose-500 text-white font-black px-1.5 py-0.5 rounded-full animate-pulse flex items-center gap-0.5">
                                     ⏰ کمتر از ۲۴ ساعت
@@ -1262,7 +1436,7 @@ export default function App() {
                             <h3 className={`font-extrabold text-xs lines-clamp-1 mt-1 ${activeTheme.textPrimary}`}>{exam.name}</h3>
                             <p className={`text-[10px] mt-1 lines-clamp-2 leading-relaxed ${activeTheme.textSecondary}`}>{exam.description || 'امتحان جامع سنجش مستمر نوبت اول متوسطه'}</p>
                             
-                            {/* Display beautiful start and end scheduling dates clearly */}
+                            {/* Display start and end scheduling dates */}
                             {exam.startDate && exam.endDate && (
                               <>
                                 <div className={`text-[9px] border px-2.5 py-0.5 rounded-lg font-sans mt-1.5 flex items-center justify-between ${activeTheme.indicator}`}>
@@ -1285,28 +1459,54 @@ export default function App() {
                                   <span className="text-amber-600 font-extrabold bg-amber-550/10 px-1.5 py-0.5 rounded text-[9px] border border-amber-250 animate-pulse">در انتظار تصحیح</span>
                                 )}
                               </div>
+                            ) : status === 'upcoming' ? (
+                              <span className="text-[9.5px] font-bold border px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border-amber-200">به زودی</span>
                             ) : (
                               <span className={`text-[9.5px] font-bold border px-1.5 py-0.5 rounded ${activeTheme.indicator}`}>آزمون جدید</span>
                             )}
 
                             <button
-                              onClick={() => setSelectedExamId(exam.id)}
+                              onClick={() => {
+                                if (status === 'upcoming' && !studentSub) {
+                                  alert(`زمان شروع این آزمون هنوز فرا نرسیده است.\nتاریخ شروع: ${exam.startDate || 'تعیین‌شده به زودی'}`);
+                                  return;
+                                }
+                                setSelectedExamId(exam.id);
+                              }}
                               className={`px-3 py-1.5 text-[10px] font-black rounded-lg transition-all cursor-pointer flex items-center gap-1 ${
                                 studentSub 
                                   ? 'bg-slate-500/10 hover:bg-slate-500/20 ' + activeTheme.textPrimary
-                                  : activeTheme.primary
+                                  : status === 'upcoming'
+                                    ? 'bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-400 cursor-not-allowed'
+                                    : activeTheme.primary
                               }`}
                             >
-                              {studentSub ? 'برگه و بازخوردها' : 'شروع آزمون'}
+                              {studentSub ? 'برگه و بازخوردها' : status === 'upcoming' ? 'شروع‌نشده (پیش‌رو)' : 'شروع آزمون'}
                             </button>
                           </div>
                         </motion.div>
                       );
                     })}
 
-                    {assignedExams.length === 0 && (
-                      <div className={`col-span-full border p-12 text-center rounded-3xl text-sm font-medium ${activeTheme.cardBg} ${activeTheme.cardBorder} ${activeTheme.textSecondary}`}>
-                        هیچ آزمون سازمان‌یافته‌ای هم اکنون برای پایه تحصیلی شما بارگذاری نشده است.
+                    {filteredExams.length === 0 && (
+                      <div className={`col-span-full border p-12 text-center rounded-3xl space-y-3 ${activeTheme.cardBg} ${activeTheme.cardBorder} ${activeTheme.textSecondary}`}>
+                        <div className="text-3xl">🔍</div>
+                        <p className="text-sm font-bold">
+                          {studentExamSearch.trim() || studentExamFilter !== 'all'
+                            ? 'هیچ آزمونی مطابق با جستجو یا فیلتر انتخابی شما پیدا نشد.'
+                            : 'هیچ آزمون سازمان‌یافته‌ای هم اکنون برای پایه تحصیلی شما بارگذاری نشده است.'}
+                        </p>
+                        {(studentExamSearch.trim() || studentExamFilter !== 'all') && (
+                          <button
+                            onClick={() => {
+                              setStudentExamSearch('');
+                              setStudentExamFilter('all');
+                            }}
+                            className="px-4 py-2 bg-indigo-50 text-indigo-600 hover:bg-indigo-100 rounded-xl text-xs font-black transition-all cursor-pointer"
+                          >
+                            نمایش همه آزمون‌ها
+                          </button>
+                        )}
                       </div>
                     )}
                   </motion.div>

@@ -5,7 +5,7 @@ interface ExamCountdownProps {
   endDate?: string;
 }
 
-export function parseDateStringToGregorian(dateStr: string): Date | null {
+export function parseDateStringToGregorian(dateStr: string, isEndOfDay: boolean = true): Date | null {
   if (!dateStr) return null;
   // Convert Persian numbers to English
   const englishDigits = dateStr.replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
@@ -18,6 +18,8 @@ export function parseDateStringToGregorian(dateStr: string): Date | null {
   const m = parseInt(parts[1], 10);
   const d = parseInt(parts[2], 10);
   
+  const timeOffset = isEndOfDay ? (23 * 3600 + 59 * 60 + 59) * 1000 : 0;
+
   if (y > 1300 && y < 1500) {
     // Jalali Month Days
     const jMonthDays = [0, 31, 31, 31, 31, 31, 31, 30, 30, 30, 30, 30, 29];
@@ -32,11 +34,10 @@ export function parseDateStringToGregorian(dateStr: string): Date | null {
     jalaliEpochDays += jd - 1;
     
     const gEpochRaw = Date.UTC(1600, 2, 20); // 1600-03-20 UTC
-    // We assume the end date of exam is 23:59:59 on that Shamsi day
-    return new Date(gEpochRaw + jalaliEpochDays * 24 * 3600 * 1000 + (23 * 3600 + 59 * 60 + 59) * 1000);
+    return new Date(gEpochRaw + jalaliEpochDays * 24 * 3600 * 1000 + timeOffset);
   } else {
     // Gregorian calendar
-    return new Date(y, m - 1, d, 23, 59, 59); // End of that day
+    return new Date(y, m - 1, d, isEndOfDay ? 23 : 0, isEndOfDay ? 59 : 0, isEndOfDay ? 59 : 0);
   }
 }
 
