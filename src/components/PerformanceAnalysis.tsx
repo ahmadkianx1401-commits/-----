@@ -13,7 +13,7 @@ import {
 import { jsPDF } from 'jspdf';
 import { 
   ResponsiveContainer, ComposedChart, Bar, Line, 
-  XAxis, YAxis, CartesianGrid, Tooltip, Legend, BarChart
+  XAxis, YAxis, CartesianGrid, Tooltip, Legend, BarChart, LineChart
 } from 'recharts';
 import { Exam, StudentSubmission, UserAccount } from '../types';
 
@@ -270,6 +270,84 @@ export default function PerformanceAnalysis({ currentUser, exams }: PerformanceA
     doc.save(`Sepehr_AcademicMetric_${currentUser.name.replace(/\s+/g, '_')}.pdf`);
   };
 
+  const handleDownloadEntryCardPDF = () => {
+    const doc = new jsPDF({
+      orientation: 'landscape',
+      unit: 'mm',
+      format: [140, 90]
+    });
+
+    doc.setFillColor(30, 41, 59);
+    doc.rect(0, 0, 140, 15, 'F');
+
+    doc.setFillColor(217, 119, 6);
+    doc.rect(0, 15, 140, 1.5, 'F');
+
+    doc.setTextColor(255, 255, 255);
+    doc.setFont('Helvetica', 'bold');
+    doc.setFontSize(11);
+    doc.text('EXAM ENTRY PASS / کارت ورود به جلسه', 6, 9);
+    
+    doc.setFontSize(7);
+    doc.setTextColor(251, 191, 36);
+    doc.text('SEPEHR SCHOOL', 110, 9);
+
+    doc.setFillColor(253, 254, 255);
+    doc.rect(0, 16.5, 140, 73.5, 'F');
+
+    doc.setDrawColor(226, 232, 240);
+    doc.setLineWidth(1);
+    doc.rect(3, 19.5, 134, 66.5);
+
+    doc.setTextColor(15, 23, 42);
+    doc.setFontSize(8.5);
+    doc.setFont('Helvetica', 'bold');
+    
+    doc.text('STUDENT NAME / نام دانش‌آموز:', 8, 28);
+    doc.setFont('Helvetica', 'normal');
+    doc.text(currentUser.name.toUpperCase(), 8, 33);
+
+    doc.setFont('Helvetica', 'bold');
+    doc.text('ACADEMIC GRADE / پایه تحصیلی:', 8, 43);
+    doc.setFont('Helvetica', 'normal');
+    const gradeMap = { '7': '7TH GRADE (پایه هفتم)', '8': '8TH GRADE (پایه هشتم)', '9': '9TH GRADE (پایه نهم)' };
+    doc.text(gradeMap[currentUser.grade as '7'|'8'|'9'] || `Grade ${currentUser.grade}`, 8, 48);
+
+    doc.setFont('Helvetica', 'bold');
+    doc.text('STUDENT ID / شماره دانش‌آموزی:', 8, 58);
+    doc.setFont('Helvetica', 'normal');
+    doc.text(`SF-${currentUser.id.slice(0, 8).toUpperCase()}`, 8, 63);
+
+    doc.setDrawColor(203, 213, 225);
+    doc.setFillColor(248, 250, 252);
+    doc.rect(98, 26, 31, 38, 'FD');
+    doc.setTextColor(148, 163, 184);
+    doc.setFontSize(7);
+    doc.text('STUDENT PHOTO', 101, 43);
+    doc.text('عکس دانش‌آموز', 104, 47);
+
+    doc.setFillColor(30, 41, 59);
+    let barX = 8;
+    for (let i = 0; i < 15; i++) {
+      const barW = (i % 3 === 0) ? 1.5 : (i % 2 === 0) ? 0.8 : 0.4;
+      doc.rect(barX, 71, barW, 8, 'F');
+      barX += barW + 0.6;
+    }
+    doc.setFontSize(6.5);
+    doc.setTextColor(100, 116, 139);
+    doc.text(`*SF-${currentUser.id.slice(0, 10).toUpperCase()}*`, 8, 81);
+
+    doc.setDrawColor(217, 119, 6);
+    doc.rect(98, 68, 31, 11);
+    doc.setFont('Helvetica', 'bold');
+    doc.setFontSize(6);
+    doc.setTextColor(217, 119, 6);
+    doc.text('APPROVED BY SEPEHR', 99.5, 72);
+    doc.text('مهر تایید آموزشگاه', 103, 76);
+
+    doc.save(`ExamEntryCard_${currentUser.name.replace(/\s+/g, '_')}.pdf`);
+  };
+
   // Call the server Gemini analysis endpoint
   const handleAnalyzeGradesWithAI = async () => {
     setIsAiLoading(true);
@@ -421,26 +499,51 @@ export default function PerformanceAnalysis({ currentUser, exams }: PerformanceA
     <div className="space-y-8" dir="rtl">
       
       <WeeklyProgressChart data={weeklyData} />
-      <div className="bg-gradient-to-tr from-slate-900 via-indigo-950 to-slate-900 text-white rounded-3xl p-6.5 border border-indigo-500/20 shadow-xl flex flex-col sm:flex-row justify-between items-start sm:items-center gap-5 relative overflow-hidden">
-        <div className="absolute -right-20 -top-20 w-48 h-48 bg-purple-500/10 rounded-full blur-2xl pointer-events-none" />
-        <div className="space-y-1 relative z-10">
-          <span className="text-[10px] bg-indigo-500/25 text-indigo-300 font-extrabold px-3 py-1 rounded-full border border-indigo-500/20">دانلود رسمی کارنامه</span>
-          <h2 className="text-base font-black text-amber-300 flex items-center gap-2">
-            <span>دریافت نسخه رسمی و چاپی کارنامه تحصیلی سپهر</span>
-          </h2>
-          <p className="text-[11px] text-gray-300 leading-relaxed max-w-xl font-sans">
-            کارنامه تفصیلی خود شامل فهرست نمرات، رتبه در کلاس، میانگین کل تراز و توصیه‌های علمی هوش مصنوعی گوگل جمینی را به صورت یک فایل PDF با کلاس جهانی تحویل بگیرید.
-          </p>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        {/* Card 1: Official Academic Report PDF */}
+        <div className="bg-gradient-to-tr from-slate-900 via-indigo-950 to-slate-900 text-white rounded-3xl p-6 border border-indigo-500/20 shadow-xl flex flex-col justify-between relative overflow-hidden">
+          <div className="absolute -right-20 -top-20 w-48 h-48 bg-purple-500/15 rounded-full blur-2xl pointer-events-none" />
+          <div className="space-y-1 relative z-10 mb-4">
+            <span className="text-[10px] bg-indigo-500/25 text-indigo-300 font-extrabold px-3 py-1 rounded-full border border-indigo-500/20">دانلود رسمی کارنامه</span>
+            <h2 className="text-sm font-black text-amber-300 flex items-center gap-2 mt-1.5">
+              <span>دریافت کارنامه تحصیلی رسمی سپهر</span>
+            </h2>
+            <p className="text-[11px] text-gray-300 leading-relaxed font-sans">
+              شامل نمرات، میانگین مستمر و توصیه‌های علمی هوش مصنوعی گوگل جمینی به صورت سند PDF.
+            </p>
+          </div>
+          <button
+            onClick={handleDownloadResultsPDF}
+            disabled={totalSubmissions === 0}
+            className="w-full py-3 bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-400 hover:to-yellow-300 text-slate-950 text-xs font-black rounded-xl flex items-center justify-center gap-2 cursor-pointer shadow-lg hover:shadow-amber-500/30 transition-all font-sans disabled:opacity-40 disabled:cursor-not-allowed"
+            title="دانلود کارنامه جامع تحصیلی"
+          >
+            <FileDown className="w-4 h-4 text-slate-950" />
+            <span>دانلود فایل PDF کارنامه کل</span>
+          </button>
         </div>
-        <button
-          onClick={handleDownloadResultsPDF}
-          disabled={totalSubmissions === 0}
-          className="px-6 py-3.5 bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-400 hover:to-yellow-300 text-slate-950 text-xs font-black rounded-2xl flex items-center gap-2 cursor-pointer shadow-lg hover:shadow-amber-500/30 transition-all font-sans shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
-          title="دانلود آنی و مستقیم کارنامه جامع تحصیلی دانش‌آموز"
-        >
-          <FileDown className="w-4 h-4 text-slate-950" />
-          <span>دانلود فایل PDF کارنامه رسمی</span>
-        </button>
+
+        {/* Card 2: Exam Entry Pass Card PDF */}
+        <div className="bg-gradient-to-tr from-slate-900 via-indigo-950 to-slate-900 text-white rounded-3xl p-6 border border-indigo-500/20 shadow-xl flex flex-col justify-between relative overflow-hidden">
+          <div className="absolute -right-20 -top-20 w-48 h-48 bg-indigo-500/15 rounded-full blur-2xl pointer-events-none" />
+          <div className="space-y-1 relative z-10 mb-4">
+            <span className="text-[10px] bg-amber-550/20 text-amber-350 font-extrabold px-3 py-1 rounded-full border border-amber-500/20">دانلود کارت ورود</span>
+            <h2 className="text-sm font-black text-amber-300 flex items-center gap-2 mt-1.5">
+              <span>کارت ورود به جلسه آزمون رسمی</span>
+            </h2>
+            <p className="text-[11px] text-gray-300 leading-relaxed font-sans">
+              سند رسمی مجوز حضور در جلسات امتحانی به صورت چندزبانه همراه با اطلاعات پایه، تصویر و بارکد اختصاصی.
+            </p>
+          </div>
+          <button
+            onClick={handleDownloadEntryCardPDF}
+            className="w-full py-3 bg-gradient-to-r from-indigo-550 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 text-white text-xs font-black rounded-xl flex items-center justify-center gap-2 cursor-pointer shadow-lg hover:shadow-indigo-500/30 transition-all font-sans"
+            title="دانلود مجوز ورود به امتحانات صفی"
+          >
+            <FileDown className="w-4 h-4 text-white" />
+            <span>دانلود کارت ورود به جلسه (PDF)</span>
+          </button>
+        </div>
       </div>
       
       {/* 1. Dynamic Statistics Header card */}
@@ -823,6 +926,68 @@ export default function PerformanceAnalysis({ currentUser, exams }: PerformanceA
               </div>
             );
           })}
+        </div>
+      </div>
+
+      {/* 2.5 Dynamic Chronological Line Chart for Exam Scores Trend */}
+      <div className="bg-white rounded-3xl border p-6 shadow-xs">
+        <h3 className="text-xs font-black text-gray-800 mb-6 flex items-center gap-1.5 border-b pb-4">
+          <BarChart3 className="w-4.5 h-4.5 text-indigo-650" />
+          نمودار خطی روند پیشرفت نمرات دانش‌آموز در آزمون‌های مختلف:
+        </h3>
+        <div className="h-64 font-sans">
+          {takenExamsList.length > 0 ? (
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart 
+                data={[...takenExamsList]
+                  .sort((a, b) => new Date(a.submittedAt).getTime() - new Date(b.submittedAt).getTime())
+                  .map((item, idx) => ({
+                    index: idx + 1,
+                    examName: item.examName,
+                    score: item.finalGrade,
+                  }))}
+                margin={{ top: 15, right: 15, left: -20, bottom: 5 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                <XAxis 
+                  dataKey="examName" 
+                  tick={{ fontSize: 9, fontWeight: 700, fill: '#475569' }} 
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <YAxis 
+                  domain={[0, 20]} 
+                  tick={{ fontSize: 9, fontWeight: 700, fill: '#475569' }} 
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <Tooltip 
+                  contentStyle={{ 
+                    direction: 'rtl', 
+                    textAlign: 'right', 
+                    fontSize: '11px', 
+                    borderRadius: '12px', 
+                    boxShadow: '0 4px 12px rgba(0,0,0,0.05)',
+                  }}
+                  formatter={(value: any) => [`${value} از ۲۰`, 'نمره کسب‌شده']}
+                />
+                <Legend wrapperStyle={{ fontSize: '10px' }} />
+                <Line 
+                  type="monotone" 
+                  dataKey="score" 
+                  name="نمره آزمون" 
+                  stroke="#4f46e5" 
+                  strokeWidth={3} 
+                  dot={{ r: 5, stroke: '#ffffff', strokeWidth: 2, fill: '#4f46e5' }} 
+                  activeDot={{ r: 7 }} 
+                />
+              </LineChart>
+            </ResponsiveContainer>
+          ) : (
+            <div className="text-center py-16 text-gray-400 text-xs font-medium bg-slate-50 border border-dashed rounded-2xl w-full">
+              هنوز نمره تایید شده‌ای برای رسم خط روند پیشرفت تحصیلی یافت نشد.
+            </div>
+          )}
         </div>
       </div>
 

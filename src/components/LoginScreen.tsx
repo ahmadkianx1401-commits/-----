@@ -5,7 +5,7 @@
 
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
-import { Sparkles, BookOpen, Lock, UserCheck, ShieldAlert, CheckCircle } from 'lucide-react';
+import { Sparkles, BookOpen, Lock, UserCheck, ShieldAlert, CheckCircle, Eye, EyeOff } from 'lucide-react';
 import { UserAccount, SystemConfig } from '../types';
 
 interface LoginScreenProps {
@@ -17,6 +17,7 @@ interface LoginScreenProps {
 
 export default function LoginScreen({ config, users, onLogin, onRegisterStudent }: LoginScreenProps) {
   const [passcode, setPasscode] = useState('');
+  const [showPasscode, setShowPasscode] = useState(false);
   const [error, setError] = useState('');
   const [registering, setRegistering] = useState(false);
   const [regName, setRegName] = useState('');
@@ -173,13 +174,27 @@ export default function LoginScreen({ config, users, onLogin, onRegisterStudent 
                   </span>
                   <input
                     id="passcode-input"
-                    type="password"
+                    type={showPasscode ? "text" : "password"}
                     value={passcode}
                     onChange={(e) => setPasscode(e.target.value)}
                     placeholder="مثال: ۱۲۳۶۵۴ یا ۷۰۰۱..."
-                    className="w-full pl-4 pr-11 py-3.5 bg-slate-800/40 border border-slate-700/60 rounded-2xl text-sm focus:outline-hidden focus:ring-2 focus:ring-indigo-500 text-white placeholder-slate-500 text-center font-mono font-bold tracking-widest transition-all"
+                    className="w-full pl-11 pr-11 py-3.5 bg-slate-800/40 border border-slate-700/60 rounded-2xl text-sm focus:outline-hidden focus:ring-2 focus:ring-indigo-500 text-white placeholder-slate-500 text-center font-mono font-bold tracking-widest transition-all"
                     required
                   />
+                  <button
+                    type="button"
+                    id="toggle-password-visibility"
+                    onClick={() => setShowPasscode(!showPasscode)}
+                    className="absolute inset-y-0 left-0 flex items-center pl-3.5 text-slate-400 hover:text-indigo-300 transition-colors cursor-pointer"
+                    title={showPasscode ? "مخفی‌سازی رمز" : "مشاهده رمز عبور"}
+                    aria-label={showPasscode ? "مخفی‌سازی رمز" : "مشاهده رمز عبور"}
+                  >
+                    {showPasscode ? (
+                      <EyeOff className="w-4.5 h-4.5" />
+                    ) : (
+                      <Eye className="w-4.5 h-4.5" />
+                    )}
+                  </button>
                 </div>
               </div>
 

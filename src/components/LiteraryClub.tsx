@@ -13,6 +13,7 @@ import {
 import { 
   VocabularyWord, PoetFigure, VOCABULARY_DATA, POETS_AND_FIGURES_DATA 
 } from '../literaryData';
+import { api } from '../lib/api';
 
 export default function LiteraryClub() {
   const [activeTab, setActiveTab] = useState<'vocabulary' | 'poets'>('vocabulary');
@@ -36,24 +37,31 @@ export default function LiteraryClub() {
   const [expandedPoetId, setExpandedPoetId] = useState<string | null>(null);
   const [expandedAncestryId, setExpandedAncestryId] = useState<string | null>(null);
 
-  // Initialize from cache
+  // Initialize from Firestore backend & fallback to default data
   useEffect(() => {
-    const cachedVocab = localStorage.getItem('literary_vocab');
-    const cachedPoets = localStorage.getItem('literary_poets');
+    let isMounted = true;
+    api.getLiteraryData().then(data => {
+      if (!isMounted) return;
+      if (data.vocabulary && data.vocabulary.length > 0) {
+        setVocabList(data.vocabulary);
+      } else {
+        setVocabList(VOCABULARY_DATA);
+        api.saveLiteraryData({ vocabulary: VOCABULARY_DATA }).catch(() => {});
+      }
 
-    if (cachedVocab) {
-      setVocabList(JSON.parse(cachedVocab));
-    } else {
+      if (data.poets && data.poets.length > 0) {
+        setPoetsList(data.poets);
+      } else {
+        setPoetsList(POETS_AND_FIGURES_DATA);
+        api.saveLiteraryData({ poets: POETS_AND_FIGURES_DATA }).catch(() => {});
+      }
+    }).catch(() => {
+      if (!isMounted) return;
       setVocabList(VOCABULARY_DATA);
-      localStorage.setItem('literary_vocab', JSON.stringify(VOCABULARY_DATA));
-    }
-
-    if (cachedPoets) {
-      setPoetsList(JSON.parse(cachedPoets));
-    } else {
       setPoetsList(POETS_AND_FIGURES_DATA);
-      localStorage.setItem('literary_poets', JSON.stringify(POETS_AND_FIGURES_DATA));
-    }
+    });
+
+    return () => { isMounted = false; };
   }, []);
 
   // Filter vocabulary lists

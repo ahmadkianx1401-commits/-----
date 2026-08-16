@@ -1,0 +1,143 @@
+{
+  "entities": {
+    "SystemConfig": {
+      "collection": "config",
+      "fields": {
+        "adminPasscode": { "type": "string", "description": "Admin access passcode" },
+        "principalPasscode": { "type": "string", "description": "Principal access passcode" },
+        "allowedPasscodeMin": { "type": "number", "description": "Min numeric passcode" },
+        "allowedPasscodeMax": { "type": "number", "description": "Max numeric passcode" },
+        "enableAssignments": { "type": "boolean", "description": "Flag to enable assignments tab" },
+        "deepseekKeys": { "type": "array", "description": "Optional AI key list" },
+        "updatedAt": { "type": "string", "description": "Last updated ISO date" }
+      }
+    },
+    "UserAccount": {
+      "collection": "users",
+      "fields": {
+        "id": { "type": "string", "description": "Unique user identifier" },
+        "username": { "type": "string", "description": "Username or student code" },
+        "name": { "type": "string", "description": "Full student or staff name" },
+        "role": { "type": "string", "description": "admin, principal, student, teacher" },
+        "passcode": { "type": "string", "description": "User passcode" },
+        "grade": { "type": "string", "description": "Student grade e.g. 7, 8, 9" },
+        "points": { "type": "number", "description": "Reward points balance" },
+        "purchasedItems": { "type": "array", "description": "Array of item IDs bought in shop" },
+        "activeThemeId": { "type": "string", "description": "Active UI theme ID" },
+        "activeEffectId": { "type": "string", "description": "Active visual effect ID" },
+        "passwordHistory": { "type": "array", "description": "List of previous passwords" },
+        "createdAt": { "type": "string", "description": "Account creation timestamp" },
+        "lastLogin": { "type": "string", "description": "Last login timestamp" }
+      }
+    },
+    "Exam": {
+      "collection": "exams",
+      "fields": {
+        "id": { "type": "string", "description": "Unique exam ID" },
+        "title": { "type": "string", "description": "Exam title" },
+        "description": { "type": "string", "description": "Exam description" },
+        "courseSubject": { "type": "string", "description": "Subject e.g. math, science" },
+        "targetGrade": { "type": "string", "description": "Grade 7, 8, or 9" },
+        "examType": { "type": "string", "description": "multiple-choice or essay" },
+        "difficulty": { "type": "string", "description": "Difficulty level" },
+        "timeLimitMinutes": { "type": "number", "description": "Exam time duration in minutes" },
+        "questions": { "type": "array", "description": "List of questions with answers" },
+        "results": { "type": "array", "description": "List of student exam submission results" },
+        "createdAt": { "type": "string", "description": "Created at ISO string" },
+        "updatedAt": { "type": "string", "description": "Updated at ISO string" }
+      }
+    },
+    "Assignment": {
+      "collection": "assignments",
+      "fields": {
+        "id": { "type": "string", "description": "Unique assignment ID" },
+        "title": { "type": "string", "description": "Assignment title" },
+        "description": { "type": "string", "description": "Assignment prompt" },
+        "grade": { "type": "string", "description": "Grade e.g. 7, 8, 9" },
+        "subject": { "type": "string", "description": "Course subject" },
+        "deadline": { "type": "string", "description": "Deadline timestamp or Jalali string" },
+        "maxScore": { "type": "number", "description": "Max assignment score" },
+        "questions": { "type": "array", "description": "Array of assignment tasks" },
+        "submissions": { "type": "array", "description": "Array of student assignment submissions" },
+        "createdAt": { "type": "string", "description": "Creation date" },
+        "status": { "type": "string", "description": "active or closed" }
+      }
+    },
+    "AttendanceRecord": {
+      "collection": "attendance",
+      "fields": {
+        "id": { "type": "string", "description": "Unique attendance record ID" },
+        "studentId": { "type": "string", "description": "Student user ID" },
+        "studentName": { "type": "string", "description": "Student full name" },
+        "grade": { "type": "string", "description": "Grade 7, 8, 9" },
+        "status": { "type": "string", "description": "present, absent, or late" },
+        "date": { "type": "string", "description": "Persian date of attendance" },
+        "markedBy": { "type": "string", "description": "Staff name who recorded attendance" },
+        "timestamp": { "type": "number", "description": "Unix timestamp" }
+      }
+    },
+    "ClassSession": {
+      "collection": "classSessions",
+      "fields": {
+        "id": { "type": "string", "description": "Session ID" },
+        "grade": { "type": "string", "description": "Grade" },
+        "subject": { "type": "string", "description": "Subject" },
+        "date": { "type": "string", "description": "Date" },
+        "topic": { "type": "string", "description": "Lesson topic" },
+        "notes": { "type": "string", "description": "Teacher notes" },
+        "teacherName": { "type": "string", "description": "Teacher name" }
+      }
+    },
+    "Announcement": {
+      "collection": "announcements",
+      "fields": {
+        "id": { "type": "string", "description": "Announcement ID" },
+        "title": { "type": "string", "description": "Announcement title" },
+        "text": { "type": "string", "description": "Announcement body" },
+        "importance": { "type": "string", "description": "urgent or normal" },
+        "date": { "type": "string", "description": "Persian date string" },
+        "authorName": { "type": "string", "description": "Author or school department" },
+        "createdAt": { "type": "number", "description": "Unix timestamp" }
+      }
+    },
+    "ForumQuestion": {
+      "collection": "forumQuestions",
+      "fields": {
+        "id": { "type": "string", "description": "Question ID" },
+        "authorId": { "type": "string", "description": "Author user ID" },
+        "authorName": { "type": "string", "description": "Author name" },
+        "grade": { "type": "string", "description": "Grade level" },
+        "subject": { "type": "string", "description": "Subject category" },
+        "title": { "type": "string", "description": "Question title" },
+        "body": { "type": "string", "description": "Question description" },
+        "answers": { "type": "array", "description": "Array of answers by peers and teachers" },
+        "tags": { "type": "array", "description": "Topic tags" },
+        "createdAt": { "type": "string", "description": "Persian date string" },
+        "status": { "type": "string", "description": "open or resolved" }
+      }
+    },
+    "AccessLog": {
+      "collection": "accessLogs",
+      "fields": {
+        "id": { "type": "string", "description": "Log ID" },
+        "username": { "type": "string", "description": "Username" },
+        "role": { "type": "string", "description": "Role" },
+        "action": { "type": "string", "description": "Action performed" },
+        "timestamp": { "type": "string", "description": "Formatted timestamp" },
+        "ip": { "type": "string", "description": "Client IP" },
+        "location": { "type": "string", "description": "Location description" },
+        "referrer": { "type": "string", "description": "Referrer URL or note" },
+        "userAgent": { "type": "string", "description": "User Agent string" },
+        "details": { "type": "string", "description": "Optional log details" }
+      }
+    },
+    "LiteraryData": {
+      "collection": "literaryData",
+      "fields": {
+        "id": { "type": "string", "description": "Main document ID" },
+        "vocabulary": { "type": "array", "description": "List of literary vocabulary items" },
+        "poets": { "type": "array", "description": "List of poet biographies and genealogies" }
+      }
+    }
+  }
+}

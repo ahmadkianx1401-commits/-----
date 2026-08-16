@@ -4,7 +4,7 @@
  */
 
 import React, { useState, useMemo, useEffect } from 'react';
-import { Exam, Question, SystemConfig, UserAccount, AccessLog, StudentSubmission } from '../types';
+import { Exam, Question, SystemConfig, UserAccount, AccessLog, StudentSubmission, UserRole } from '../types';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
   Plus, Trash2, Settings, LayoutDashboard, KeyRound, 
@@ -12,8 +12,13 @@ import {
   BookOpen, Eye, LogOut, FileCode, CheckCircle2, Check, X,
   FileText, Upload, RefreshCw, Layers, ShieldCheck, Database,
   Search, ShieldAlert, CheckSquare as CheckIcon, AlertCircle, ChevronRight, UserCheck, Tv,
-  Menu, ClipboardList, ShoppingBag, Coins
+  Menu, ClipboardList, ShoppingBag, Coins, Download, FileSpreadsheet, FileJson, Lock,
+  TrendingUp, BarChart2, FileDown
 } from 'lucide-react';
+import { 
+  ResponsiveContainer, ComposedChart, Bar, Line, 
+  AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, Legend 
+} from 'recharts';
 import { recordAccessLog, getAccessLogs, clearAccessLogs } from '../tracker';
 import ConferenceHall from './ConferenceHall';
 import AssignmentsView from './AssignmentsView';
@@ -56,11 +61,15 @@ export default function AdminPanel({
   // Decide active roles tabs
   const isOwner = currentUser.role === 'admin';
   const isPrincipal = currentUser.role === 'principal';
+  const isVicePrincipalEdu = currentUser.role === 'vice_principal_edu';
+  const isVicePrincipalDiscipline = currentUser.role === 'vice_principal_discipline';
+  const isVicePrincipalCultural = currentUser.role === 'vice_principal_cultural';
+  const isVicePrincipal = isVicePrincipalEdu || isVicePrincipalDiscipline || isVicePrincipalCultural;
   const isTeacher = currentUser.role === 'teacher';
+  const canImport = isOwner || isPrincipal;
+  const canExportSchoolWide = isOwner || isPrincipal || isVicePrincipal;
 
-  const [activeTab, setActiveTab] = useState<string>(
-    isOwner ? 'exams' : (isPrincipal ? 'exams' : 'exams') // default to exams as overview doesn't exist
-  );
+  const [activeTab, setActiveTab] = useState<string>('exams');
 
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
@@ -97,7 +106,7 @@ export default function AdminPanel({
         </button>
 
         {/* Tab 2: New Exam */}
-        {(isTeacher || isOwner) && (
+        {(isTeacher || isOwner || isVicePrincipalEdu) && (
           <button
             onClick={() => {
               setActiveTab('create');
@@ -111,7 +120,7 @@ export default function AdminPanel({
         )}
 
         {/* Tab 3: Report sheets / Statistics */}
-        {(isPrincipal || isOwner || isTeacher) && (
+        {(isPrincipal || isOwner || isTeacher || isVicePrincipal) && (
           <button
             onClick={() => {
               setActiveTab('statistics');
@@ -120,11 +129,25 @@ export default function AdminPanel({
             className={listClass('statistics')}
           >
             <Award className="w-4.5 h-4.5 text-amber-505" />
-            مردان نمره و کارنامه‌ها
+            کارنامه‌ها و نمودار پیشرفت
           </button>
         )}
 
-        {/* Tab 4: Assignments (New feature requested) */}
+        {/* Tab: Dedicated Data Hub (Excel & JSON Export/Import) */}
+        {(isPrincipal || isOwner || isTeacher || isVicePrincipal) && (
+          <button
+            onClick={() => {
+              setActiveTab('data-hub');
+              if (isMobile) setIsMobileMenuOpen(false);
+            }}
+            className={listClass('data-hub')}
+          >
+            <FileSpreadsheet className="w-4.5 h-4.5 text-emerald-550" />
+            خروجی و ورود داده‌ها (اکسل/JSON)
+          </button>
+        )}
+
+        {/* Tab 4: Assignments */}
         <button
           onClick={() => {
             setActiveTab('assignments');
@@ -150,7 +173,7 @@ export default function AdminPanel({
         </button>
 
         {/* Tab 5: Users management (Admin, Principal, Teacher) */}
-        {(isOwner || isPrincipal || isTeacher) && (
+        {(isOwner || isPrincipal || isTeacher || isVicePrincipal) && (
           <button
             onClick={() => {
               setActiveTab('users');
@@ -178,7 +201,7 @@ export default function AdminPanel({
         )}
 
         {/* Tab 7: Security logs (Admin & Principal Only) */}
-        {(isOwner || isPrincipal) && (
+        {(isOwner || isPrincipal || isVicePrincipalDiscipline) && (
           <button
             onClick={() => {
               setActiveTab('logs');
@@ -192,7 +215,7 @@ export default function AdminPanel({
         )}
 
         {/* Tab 7.1: Shop Monitor (Admin & Principal Only) */}
-        {(isOwner || isPrincipal) && (
+        {(isOwner || isPrincipal || isVicePrincipalCultural) && (
           <button
             onClick={() => {
               setActiveTab('shop-monitor');
@@ -242,17 +265,21 @@ export default function AdminPanel({
     setProfilePasscode(currentUser.username);
   }, [currentUser]);
 
-  // Users management states (Admin Only)
+  // Users management states
   const [userSearchText, setUserSearchText] = useState('');
-  const [roleFilter, setRoleFilter] = useState<'all' | 'teacher' | 'student'>('all');
+  const [roleFilter, setRoleFilter] = useState<string>('all');
   
   // Manual User adding
   const [newUserPasscode, setNewUserPasscode] = useState('');
   const [newUserName, setNewUserName] = useState('');
-  const [newUserRole, setNewUserRole] = useState<'teacher' | 'student'>('student');
+  const [newUserRole, setNewUserRole] = useState<UserRole>('student');
   const [newUserSubject, setNewUserSubject] = useState<string>('عمومی');
   const [newTeacherType, setNewTeacherType] = useState<string>('رسمی');
   const [newUserGrade, setNewUserGrade] = useState<'7' | '8' | '9'>('7');
+
+  // Data Hub Import / Restore states
+  const [dataHubImportMsg, setDataHubImportMsg] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
+  const [previewImportData, setPreviewImportData] = useState<{ usersCount?: number; examsCount?: number; data?: any } | null>(null);
 
   // Excel / Photo Extraction
   const [isExtracting, setIsExtracting] = useState(false);
@@ -857,7 +884,13 @@ export default function AdminPanel({
   // Filtering list users
   const filteredUsersList = useMemo(() => {
     return users.filter(u => {
-      const matchRole = roleFilter === 'all' || u.role === roleFilter;
+      let matchRole = true;
+      if (roleFilter === 'student') matchRole = u.role === 'student';
+      else if (roleFilter === 'teacher') matchRole = u.role === 'teacher';
+      else if (roleFilter === 'vice_principal') matchRole = u.role.startsWith('vice_principal');
+      else if (roleFilter === 'principal') matchRole = u.role === 'principal';
+      else if (roleFilter === 'admin') matchRole = u.role === 'admin';
+      
       const matchSearch = u.name.toLowerCase().includes(userSearchText.toLowerCase()) || u.username.includes(userSearchText);
       return matchRole && matchSearch;
     });
@@ -903,6 +936,376 @@ export default function AdminPanel({
       );
     });
   }, [exams, gradeSearchText]);
+
+  // Academic Progress & Performance Stats Calculations (For Statistics & Progress Charts)
+  const statisticsChartData = useMemo(() => {
+    const subjectsMap: Record<string, { totalScore: number; count: number; examCount: number }> = {};
+    const gradeRanges = {
+      excellent: 0, // 17-20
+      veryGood: 0,  // 14-16.99
+      good: 0,      // 12-13.99
+      average: 0,   // 10-11.99
+      needsWork: 0  // < 10
+    };
+
+    exams.forEach(exam => {
+      const subKey = exam.courseSubject || 'عمومی';
+      if (!subjectsMap[subKey]) {
+        subjectsMap[subKey] = { totalScore: 0, count: 0, examCount: 0 };
+      }
+      subjectsMap[subKey].examCount += 1;
+
+      exam.submissions.forEach(sub => {
+        if (sub.status === 'graded' && typeof sub.finalGrade === 'number') {
+          subjectsMap[subKey].totalScore += sub.finalGrade;
+          subjectsMap[subKey].count += 1;
+
+          const g = sub.finalGrade;
+          if (g >= 17) gradeRanges.excellent++;
+          else if (g >= 14) gradeRanges.veryGood++;
+          else if (g >= 12) gradeRanges.good++;
+          else if (g >= 10) gradeRanges.average++;
+          else gradeRanges.needsWork++;
+        }
+      });
+    });
+
+    const subjectAverages = Object.entries(subjectsMap).map(([subject, data]) => ({
+      subject,
+      average: data.count > 0 ? Number((data.totalScore / data.count).toFixed(2)) : 0,
+      submissionsCount: data.count,
+      examsCount: data.examCount
+    }));
+
+    const distributionList = [
+      { label: 'عالی (۱۷ تا ۲۰)', count: gradeRanges.excellent, color: '#10B981' },
+      { label: 'خیلی خوب (۱۴ تا ۱۶.۹)', count: gradeRanges.veryGood, color: '#3B82F6' },
+      { label: 'خوب (۱۲ تا ۱۳.۹)', count: gradeRanges.good, color: '#6366F1' },
+      { label: 'متوسط (۱۰ تا ۱۱.۹)', count: gradeRanges.average, color: '#F59E0B' },
+      { label: 'نیازمند تلاش (زیر ۱۰)', count: gradeRanges.needsWork, color: '#EF4444' }
+    ];
+
+    return { subjectAverages, distributionList, totalGraded: Object.values(gradeRanges).reduce((a, b) => a + b, 0) };
+  }, [exams]);
+
+  // Data Hub Export & Import Utility Functions
+  const downloadCSV = (filename: string, headers: string[], rows: (string | number)[][]) => {
+    const csvContent = '\uFEFF' + [
+      headers.join(','),
+      ...rows.map(row => row.map(cell => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(','))
+    ].join('\r\n');
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', filename.endsWith('.csv') ? filename : `${filename}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const downloadJSON = (filename: string, data: any) => {
+    const jsonStr = JSON.stringify(data, null, 2);
+    const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', filename.endsWith('.json') ? filename : `${filename}.json`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  // Dedicated Exports according to user role
+  const handleExportStudents = (format: 'excel' | 'json') => {
+    const studentUsers = users.filter(u => u.role === 'student');
+    const filename = `Sepehr_School_Students_Roster_${new Date().toISOString().slice(0, 10)}`;
+
+    if (format === 'json') {
+      downloadJSON(filename, {
+        school: 'پورتال آموزشی صفی / سپهر',
+        exportedAt: new Date().toISOString(),
+        exportedBy: currentUser.name,
+        role: currentUser.role,
+        count: studentUsers.length,
+        students: studentUsers
+      });
+    } else {
+      const headers = ['شناسه کاربری', 'نام و نام خانوادگی', 'پایه تحصیلی', 'رمز عبور ورود', 'امتیاز کل', 'تعداد تغییر گذرواژه'];
+      const rows = studentUsers.map(u => [
+        u.id,
+        u.name,
+        `پایه ${u.grade || '---'}م`,
+        u.username,
+        u.points ?? 0,
+        u.passwordHistory?.length ?? 0
+      ]);
+      downloadCSV(filename, headers, rows);
+    }
+  };
+
+  const handleExportStaff = (format: 'excel' | 'json') => {
+    const staffUsers = users.filter(u => u.role !== 'student');
+    const filename = `Sepehr_School_Staff_Directory_${new Date().toISOString().slice(0, 10)}`;
+
+    if (format === 'json') {
+      downloadJSON(filename, {
+        school: 'پورتال آموزشی صفی / سپهر',
+        exportedAt: new Date().toISOString(),
+        exportedBy: currentUser.name,
+        count: staffUsers.length,
+        staff: staffUsers
+      });
+    } else {
+      const headers = ['شناسه کاربری', 'نام و نام خانوادگی', 'نقش سازمانی', 'درس تدریسی', 'نوع قرارداد', 'رمز عبور ورود'];
+      const rows = staffUsers.map(u => [
+        u.id,
+        u.name,
+        u.role === 'admin' ? 'مدیر کل (مالک سیستم)' :
+        u.role === 'principal' ? 'مدیر / رئیس آموزشگاه' :
+        u.role === 'vice_principal_edu' ? 'معاون آموزشی' :
+        u.role === 'vice_principal_discipline' ? 'معاون انضباطی' :
+        u.role === 'vice_principal_cultural' ? 'معاون پرورشی' :
+        u.role === 'teacher' ? 'دبیر دپارتمان' : u.role,
+        u.subject || '---',
+        u.teacherType || '---',
+        u.username
+      ]);
+      downloadCSV(filename, headers, rows);
+    }
+  };
+
+  const handleExportExamsAndGrades = (format: 'excel' | 'json') => {
+    const targetExams = isTeacher && currentUser.subject 
+      ? exams.filter(e => e.courseSubject === currentUser.subject)
+      : exams;
+    const filename = `Sepehr_School_Exams_and_Grades_${new Date().toISOString().slice(0, 10)}`;
+
+    if (format === 'json') {
+      downloadJSON(filename, {
+        school: 'پورتال آموزشی صفی / سپهر',
+        exportedAt: new Date().toISOString(),
+        exportedBy: currentUser.name,
+        role: currentUser.role,
+        examsCount: targetExams.length,
+        exams: targetExams
+      });
+    } else {
+      const headers = ['عنوان آزمون', 'درس', 'پایه', 'نام دانش‌آموز', 'نمره رسمی (از ۲۰)', 'مدت زمان پاسخ‌دهی', 'تاریخ ثبت', 'وضعیت', 'مصحح'];
+      const rows: (string | number)[][] = [];
+
+      targetExams.forEach(exam => {
+        if (exam.submissions.length === 0) {
+          rows.push([exam.name, exam.courseSubject, `پایه ${exam.targetGrade}م`, '--- بدون شرکت‌کننده ---', '---', '---', exam.createdDate, 'در انتظار', exam.teacherName]);
+        } else {
+          exam.submissions.forEach(sub => {
+            rows.push([
+              exam.name,
+              exam.courseSubject,
+              `پایه ${exam.targetGrade}م`,
+              sub.studentName,
+              sub.finalGrade !== undefined ? sub.finalGrade : 'در انتظار تصحیح',
+              sub.timeSpentSeconds ? `${Math.floor(sub.timeSpentSeconds / 60)} دقیقه` : '---',
+              sub.submittedAt,
+              sub.status === 'graded' ? 'تصحیح شده' : 'ثبت اولیه',
+              sub.gradedBy || exam.teacherName
+            ]);
+          });
+        }
+      });
+
+      downloadCSV(filename, headers, rows);
+    }
+  };
+
+  const handleExportSecurityLogs = (format: 'excel' | 'json') => {
+    const logs = getAccessLogs();
+    const filename = `Sepehr_School_Security_Logs_${new Date().toISOString().slice(0, 10)}`;
+
+    if (format === 'json') {
+      downloadJSON(filename, {
+        school: 'پورتال آموزشی صفی / سپهر',
+        exportedAt: new Date().toISOString(),
+        exportedBy: currentUser.name,
+        logsCount: logs.length,
+        logs
+      });
+    } else {
+      const headers = ['شناسه لاگ', 'کاربر', 'نقش', 'عملیات', 'جزئیات', 'نشانی IP', 'مکان', 'ارجاع‌دهنده', 'زمان وقوع'];
+      const rows = logs.map(l => [
+        l.id,
+        l.username,
+        l.role,
+        l.action,
+        l.details || '',
+        l.ip,
+        l.location,
+        l.referrer,
+        l.timestamp
+      ]);
+      downloadCSV(filename, headers, rows);
+    }
+  };
+
+  const handleExportFullDatabaseBackup = () => {
+    if (!isOwner && !isPrincipal) {
+      alert('خروجی کامل پایگاه داده منحصراً در اختیار ادمین کل و مدیر مدرسه می‌باشد.');
+      return;
+    }
+    const fullBackup = {
+      app: 'پورتال یکپارچه صفی و مدرسه سپهر',
+      backupVersion: '2.5.0',
+      exportedAt: new Date().toISOString(),
+      exportedBy: {
+        id: currentUser.id,
+        name: currentUser.name,
+        role: currentUser.role
+      },
+      users,
+      exams,
+      config,
+      accessLogs: getAccessLogs()
+    };
+    downloadJSON(`Sepehr_School_Full_Database_Backup_${new Date().toISOString().slice(0, 10)}`, fullBackup);
+  };
+
+  // Import handler (Strictly for Admin and Principal)
+  const handleProcessImportFile = (file: File) => {
+    if (!canImport) {
+      setDataHubImportMsg({ type: 'error', text: '🔒 پروتکل امنیتی: دسترسی به بارگذاری و تغذیه پایگاه داده منحصراً در اختیار رئیس کل و مدیر مدرسه می‌باشد.' });
+      return;
+    }
+
+    setDataHubImportMsg({ type: 'info', text: 'در حال خواندن و ممیزی ساختار پرونده ورودی...' });
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      try {
+        const text = event.target?.result as string;
+
+        if (file.name.endsWith('.json')) {
+          const parsed = JSON.parse(text);
+          let detectedUsers: UserAccount[] = [];
+          let detectedExams: Exam[] = [];
+
+          if (Array.isArray(parsed)) {
+            if (parsed.length > 0 && parsed[0].username) {
+              detectedUsers = parsed;
+            } else if (parsed.length > 0 && parsed[0].questions) {
+              detectedExams = parsed;
+            }
+          } else if (typeof parsed === 'object') {
+            if (Array.isArray(parsed.users)) detectedUsers = parsed.users;
+            if (Array.isArray(parsed.students)) detectedUsers = parsed.students;
+            if (Array.isArray(parsed.exams)) detectedExams = parsed.exams;
+          }
+
+          setPreviewImportData({
+            usersCount: detectedUsers.length,
+            examsCount: detectedExams.length,
+            data: { users: detectedUsers, exams: detectedExams, raw: parsed }
+          });
+
+          setDataHubImportMsg({
+            type: 'success',
+            text: `✨ فایل JSON با موفقیت اعتبارسنجی شد: ${detectedUsers.length} کاربر و ${detectedExams.length} آزمون شناسایی گردید.`
+          });
+        } else if (file.name.endsWith('.csv') || file.name.endsWith('.txt')) {
+          // CSV Parser
+          const lines = text.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
+          if (lines.length <= 1) {
+            setDataHubImportMsg({ type: 'error', text: 'فایل CSV فاقد سطرهای اطلاعاتی کافی است.' });
+            return;
+          }
+
+          const parsedStudents: UserAccount[] = [];
+          const header = lines[0].split(',');
+
+          for (let i = 1; i < lines.length; i++) {
+            const cols = lines[i].split(',').map(c => c.replace(/^"|"$/g, '').trim());
+            if (cols.length >= 2) {
+              const name = cols[1] || cols[0];
+              const passcode = cols[3] || cols[0] || `${7000 + i}`;
+              const gradeVal = cols[2]?.includes('8') ? '8' : cols[2]?.includes('9') ? '9' : '7';
+
+              parsedStudents.push({
+                id: `student-csv-${Date.now()}-${i}`,
+                name: name,
+                username: passcode,
+                role: 'student',
+                grade: gradeVal,
+                passwordHistory: []
+              });
+            }
+          }
+
+          setPreviewImportData({
+            usersCount: parsedStudents.length,
+            examsCount: 0,
+            data: { users: parsedStudents, exams: [] }
+          });
+
+          setDataHubImportMsg({
+            type: 'success',
+            text: `✨ فایل اکسل/CSV تحلیل گردید: ${parsedStudents.length} دانش‌آموز آماده بارگذاری در سیستم هستند.`
+          });
+        } else {
+          setDataHubImportMsg({ type: 'error', text: 'فرمت فایل معتبر نیست. لطفاً از فایل‌های JSON یا CSV/Excel استفاده فرمایید.' });
+        }
+      } catch (err: any) {
+        console.error('Import parse error', err);
+        setDataHubImportMsg({ type: 'error', text: `خطا در خواندن فایل: ${err.message || 'فرمت نامعتبر'}` });
+      }
+    };
+    reader.readAsText(file);
+  };
+
+  const handleConfirmExecuteImport = (mode: 'merge' | 'replace') => {
+    if (!previewImportData?.data) return;
+    const { users: incomingUsers = [], exams: incomingExams = [] } = previewImportData.data;
+
+    let updatedUsers = [...users];
+    if (incomingUsers.length > 0) {
+      if (mode === 'replace') {
+        const staffToKeep = users.filter(u => u.role === 'admin' || u.role === 'principal');
+        const nonDuplicateStaff = incomingUsers.filter(u => !staffToKeep.some(s => s.username === u.username));
+        updatedUsers = [...staffToKeep, ...nonDuplicateStaff];
+      } else {
+        // Merge without duplicate usernames
+        incomingUsers.forEach((newUser: UserAccount) => {
+          const existsIdx = updatedUsers.findIndex(u => u.username === newUser.username);
+          if (existsIdx >= 0) {
+            updatedUsers[existsIdx] = { ...updatedUsers[existsIdx], ...newUser };
+          } else {
+            updatedUsers.push(newUser);
+          }
+        });
+      }
+      onUpdateUsers(updatedUsers);
+    }
+
+    if (incomingExams.length > 0) {
+      incomingExams.forEach((newExam: Exam) => {
+        if (!exams.some(e => e.id === newExam.id)) {
+          onAddExam(newExam);
+        }
+      });
+    }
+
+    recordAccessLog(
+      currentUser.name,
+      currentUser.role,
+      'user_created',
+      `ورود اطلاعات به پایگاه داده (${incomingUsers.length} کاربر، ${incomingExams.length} آزمون) در حالت ${mode === 'replace' ? 'بازنویسی' : 'ادغام'}`
+    );
+
+    alert(`✨ عملیات با موفقیت انجام شد!\n${incomingUsers.length} کاربر و ${incomingExams.length} آزمون در پایگاه داده اعمال شدند.`);
+    setPreviewImportData(null);
+    setDataHubImportMsg({ type: 'success', text: 'داده‌ها با موفقیت بر پایگاه داده پورتال صفی تثبیت شدند.' });
+  };
 
   return (
     <div className="min-h-screen bg-slate-50/50 flex flex-col md:flex-row relative w-full text-right" dir="rtl">
@@ -1570,14 +1973,18 @@ export default function AdminPanel({
                   </div>
 
                   <div>
-                    <label className="block text-[10px] font-bold text-gray-500 mb-1">نقش دسترسی در پرتال:</label>
+                    <label className="block text-[10px] font-bold text-gray-500 mb-1">نقش سازمانی و سطح دسترسی:</label>
                     <select
                       value={newUserRole}
-                      onChange={(e) => setNewUserRole(e.target.value as 'teacher' | 'student')}
+                      onChange={(e) => setNewUserRole(e.target.value as UserRole)}
                       className="w-full bg-slate-50 px-3 py-2.5 border rounded-xl text-xs font-bold text-gray-750"
                     >
                       <option value="student">دانش‌آموز (پایه‌های ۷ - ۸ - ۹)</option>
                       <option value="teacher">دبیر دپارتمان تخصصی</option>
+                      <option value="vice_principal_edu">معاون آموزشی</option>
+                      <option value="vice_principal_discipline">معاون انضباطی</option>
+                      <option value="vice_principal_cultural">معاون پرورشی</option>
+                      <option value="principal">مدیر / رئیس آموزشگاه</option>
                     </select>
                   </div>
 
@@ -1608,7 +2015,7 @@ export default function AdminPanel({
                         />
                       </div>
                     </>
-                  ) : (
+                  ) : newUserRole === 'student' ? (
                     <div>
                       <label className="block text-[10px] font-bold text-gray-500 mb-1">پایه کلاسی محصل:</label>
                       <select
@@ -1620,6 +2027,16 @@ export default function AdminPanel({
                         <option value="8">پایه هشتم</option>
                         <option value="9">پایه نهم</option>
                       </select>
+                    </div>
+                  ) : (
+                    <div>
+                      <label className="block text-[10px] font-bold text-gray-500 mb-1">توضیح مسئولیت:</label>
+                      <div className="w-full bg-slate-100 px-3.5 py-2.5 border rounded-xl text-xs font-bold text-gray-600">
+                        {newUserRole === 'vice_principal_edu' ? 'مدیریت و نظارت بر آزمون‌ها و امور آموزشی' :
+                         newUserRole === 'vice_principal_discipline' ? 'مدیریت انضباطی، غیبت‌ها و ممیزی سیستم' :
+                         newUserRole === 'vice_principal_cultural' ? 'امور فرهنگی، امتیازات و تالار گفتگو' :
+                         'ریاست آموزشگاه و نظارت عالیه'}
+                      </div>
                     </div>
                   )}
                 </div>
@@ -1646,12 +2063,15 @@ export default function AdminPanel({
                 <div className="flex gap-2">
                   <select
                     value={roleFilter}
-                    onChange={(e) => setRoleFilter(e.target.value as any)}
+                    onChange={(e) => setRoleFilter(e.target.value)}
                     className="bg-slate-50 border rounded-xl text-[11px] py-1 px-2.5 font-bold cursor-pointer"
                   >
                     <option value="all">همه کاربرها</option>
-                    <option value="teacher">دبیران متوسطه</option>
                     <option value="student">دانش‌آموزان متوسطه</option>
+                    <option value="teacher">دبیران متوسطه</option>
+                    <option value="vice_principal">معاونین آموزشگاه</option>
+                    <option value="principal">مدیریت آموزشگاه</option>
+                    <option value="admin">مالک / ادمین کل</option>
                   </select>
 
                   <input
@@ -1694,15 +2114,22 @@ export default function AdminPanel({
                           <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
                             u.role === 'admin' ? 'bg-indigo-100 text-indigo-805' : 
                             u.role === 'principal' ? 'bg-sky-100 text-sky-805' : 
+                            u.role === 'vice_principal_edu' ? 'bg-blue-100 text-blue-805' :
+                            u.role === 'vice_principal_discipline' ? 'bg-amber-100 text-amber-805' :
+                            u.role === 'vice_principal_cultural' ? 'bg-emerald-100 text-emerald-805' :
                             u.role === 'teacher' ? 'bg-purple-100 text-purple-805' : 'bg-emerald-100 text-emerald-805'
                           }`}>
-                            {u.role === 'admin' ? 'أحمد (مالک ارشد)' : 
+                            {u.role === 'admin' ? 'مالک ارشد (ادمین)' : 
                              u.role === 'principal' ? 'مدیر آموزشگاه' : 
-                             u.role === 'teacher' ? 'معلم کلاس' : 'محصل سال اول'}
+                             u.role === 'vice_principal_edu' ? 'معاون آموزشی' :
+                             u.role === 'vice_principal_discipline' ? 'معاون انضباطی' :
+                             u.role === 'vice_principal_cultural' ? 'معاون پرورشی' :
+                             u.role === 'teacher' ? 'دبیر دپارتمان' : 'دانش‌آموز'}
                           </span>
                         </td>
                         <td className="p-3.5 font-bold text-gray-550">
-                          {u.role === 'teacher' ? `دپارتمان عمومی ${u.subject}` : `پایه تحصیلی ${u.grade}م`}
+                          {u.role === 'teacher' ? `دپارتمان عمومی ${u.subject}` : 
+                           u.role === 'student' ? `پایه تحصیلی ${u.grade}م` : 'کادر اداری آموزشگاه'}
                         </td>
                         <td className="p-3.5 text-gray-400">
                           {u.passwordHistory && u.passwordHistory.length > 0 ? (
@@ -2177,11 +2604,17 @@ export default function AdminPanel({
             exit={{ opacity: 0, y: -10 }}
             className="space-y-6"
           >
+            {/* Academic Progress & Overview Charts Header */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b pb-2">
-              <h3 className="font-extrabold text-xs text-gray-800 flex items-center gap-1.5">
-                <Award className="w-5 h-5 text-indigo-550" />
-                کارنامه‌های تفکیک‌شده و نمرات ثبت‌شده کل آموزشگاه
-              </h3>
+              <div>
+                <h3 className="font-extrabold text-sm text-gray-800 flex items-center gap-1.5">
+                  <TrendingUp className="w-5 h-5 text-indigo-600" />
+                  نمودار پایش پیشرفت تحصیلی و تحلیل نمرات آموزشگاه
+                </h3>
+                <p className="text-[11px] text-gray-500 mt-0.5">
+                  تحلیل میانگین دروس، توزیع فراوانی نمرات و کارنامه‌های رسمی صادره
+                </p>
+              </div>
               
               <div className="relative">
                 <Search className="absolute right-3 top-2 w-4 h-4 text-gray-400" />
@@ -2195,7 +2628,88 @@ export default function AdminPanel({
               </div>
             </div>
 
-            <div className="overflow-x-auto bg-white border rounded-3xl">
+            {/* Visual Analytics Grid */}
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+              {/* Subject Averages Bar/Area Chart */}
+              <div className="lg:col-span-2 bg-white border border-gray-150 rounded-3xl p-5 shadow-xs">
+                <div className="flex items-center justify-between mb-4">
+                  <h4 className="text-xs font-black text-slate-800 flex items-center gap-1.5">
+                    <BarChart2 className="w-4 h-4 text-indigo-550" />
+                    میانگین عملکرد دپارتمان‌های درسی (از ۲۰ نمره)
+                  </h4>
+                  <span className="text-[10px] bg-indigo-50 text-indigo-700 px-2.5 py-0.5 rounded-full font-extrabold">
+                    {statisticsChartData.totalGraded} آزمون ثبت‌شده
+                  </span>
+                </div>
+
+                {statisticsChartData.subjectAverages.length > 0 ? (
+                  <div className="h-64 w-full" dir="ltr">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <ComposedChart data={statisticsChartData.subjectAverages} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                        <XAxis dataKey="subject" tick={{ fontSize: 11, fill: '#64748b' }} />
+                        <YAxis domain={[0, 20]} tick={{ fontSize: 11, fill: '#64748b' }} />
+                        <Tooltip
+                          contentStyle={{ backgroundColor: '#0f172a', borderRadius: '12px', border: 'none', color: '#fff', fontSize: '11px', direction: 'rtl' }}
+                          formatter={(value: any) => [`${value} نمره`, 'میانگین']}
+                          labelFormatter={(label) => `درس: ${label}`}
+                        />
+                        <Bar dataKey="average" fill="#6366f1" radius={[8, 8, 0, 0]} maxBarSize={45} />
+                        <Line type="monotone" dataKey="average" stroke="#ec4899" strokeWidth={3} dot={{ r: 4, fill: '#ec4899' }} />
+                      </ComposedChart>
+                    </ResponsiveContainer>
+                  </div>
+                ) : (
+                  <div className="h-56 flex flex-col items-center justify-center text-gray-400 text-xs">
+                    <AlertCircle className="w-8 h-8 text-gray-300 mb-2" />
+                    هنوز آزمونی تصحیح و ثبت نشده است.
+                  </div>
+                )}
+              </div>
+
+              {/* Grade Distribution Breakdown Cards */}
+              <div className="bg-white border border-gray-150 rounded-3xl p-5 shadow-xs flex flex-col justify-between">
+                <div>
+                  <h4 className="text-xs font-black text-slate-800 mb-3 flex items-center gap-1.5">
+                    <Award className="w-4 h-4 text-amber-500" />
+                    پراکندگی سطوح ارزیابی نمرات
+                  </h4>
+                  <div className="space-y-2.5">
+                    {statisticsChartData.distributionList.map((item, idx) => {
+                      const pct = statisticsChartData.totalGraded > 0 
+                        ? Math.round((item.count / statisticsChartData.totalGraded) * 100)
+                        : 0;
+                      return (
+                        <div key={idx} className="bg-slate-50/70 p-2.5 rounded-xl border border-slate-100">
+                          <div className="flex justify-between text-[11px] font-extrabold mb-1">
+                            <span className="text-slate-700">{item.label}</span>
+                            <span className="font-mono text-slate-900">{item.count} نفر ({pct}٪)</span>
+                          </div>
+                          <div className="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
+                            <div 
+                              className="h-full rounded-full transition-all duration-500" 
+                              style={{ width: `${pct}%`, backgroundColor: item.color }} 
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="pt-3 border-t mt-3 text-[10.5px] text-gray-500 flex items-center justify-between">
+                  <span>کل کارنامه‌های صادره:</span>
+                  <span className="font-bold text-slate-900">{schoolSubmissionsReport.length} فقره</span>
+                </div>
+              </div>
+            </div>
+
+            {/* School Gradebook Detailed Table */}
+            <div className="overflow-x-auto bg-white border rounded-3xl shadow-xs">
+              <div className="p-4 border-b bg-slate-50/50 flex justify-between items-center">
+                <span className="text-xs font-black text-slate-700">ریز کارنامه‌ها و نمرات تفکیک‌شده</span>
+                <span className="text-[10px] text-gray-400">{schoolSubmissionsReport.length} آزمون ثبت‌شده</span>
+              </div>
               <table className="w-full text-right text-xs">
                 <thead>
                   <tr className="bg-slate-50 text-gray-500 border-b">
@@ -2246,6 +2760,294 @@ export default function AdminPanel({
                   )}
                 </tbody>
               </table>
+            </div>
+          </motion.div>
+        )}
+
+        {/* ============================================================
+            TAB: DATA HUB - CENTRALIZED RBAC IMPORT / EXPORT
+           ============================================================ */}
+        {activeTab === 'data-hub' && (
+          <motion.div
+            key="data-hub-tab"
+            initial={{ opacity: 0, y: 15 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -15 }}
+            className="space-y-6"
+          >
+            {/* Header Banner */}
+            <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white rounded-3xl p-6 border border-slate-800 relative overflow-hidden shadow-md">
+              <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div>
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-indigo-500/20 text-indigo-300 rounded-full text-[10px] font-bold mb-2">
+                    <Database className="w-3.5 h-3.5 text-indigo-400" />
+                    مرکز جامع مدیریت، پشتیبان‌گیری و انتقال داده‌های آموزشگاه
+                  </div>
+                  <h3 className="text-lg font-black text-white flex items-center gap-2">
+                    سامانه تبادل داده و گزارش‌گیری چندسطحی (Data Hub)
+                  </h3>
+                  <p className="text-xs text-gray-300 mt-1 max-w-2xl leading-relaxed">
+                    دریافت فایل‌های خروجی رسمی اکسل (Excel / CSV) و JSON متناسب با نقش شما ({isOwner ? 'مدیر ارشد' : isPrincipal ? 'مدیر آموزشگاه' : isVicePrincipalEdu ? 'معاون آموزشی' : isVicePrincipalDiscipline ? 'معاون انضباطی' : isVicePrincipalCultural ? 'معاون پرورشی' : 'دبیر تخصصی'}) و بارگذاری یا بازیابی پایگاه داده.
+                  </p>
+                </div>
+
+                {isOwner && (
+                  <button
+                    onClick={handleExportFullDatabaseBackup}
+                    className="px-4 py-2.5 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-slate-950 rounded-xl text-xs font-black flex items-center gap-2 shadow-lg cursor-pointer shrink-0 transition-all"
+                  >
+                    <Download className="w-4 h-4" />
+                    پشتیبان کامل دیتابیس (Full Backup)
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Notification messages */}
+            {dataHubImportMsg && (
+              <div className={`p-4 rounded-2xl border text-xs font-bold flex items-center gap-2 ${
+                dataHubImportMsg.type === 'success' ? 'bg-emerald-50 text-emerald-800 border-emerald-200' :
+                dataHubImportMsg.type === 'error' ? 'bg-rose-50 text-rose-800 border-rose-200' :
+                'bg-blue-50 text-blue-800 border-blue-200'
+              }`}>
+                {dataHubImportMsg.type === 'success' ? <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" /> :
+                 dataHubImportMsg.type === 'error' ? <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" /> :
+                 <Sparkles className="w-4 h-4 text-blue-600 shrink-0" />}
+                <span>{dataHubImportMsg.text}</span>
+              </div>
+            )}
+
+            {/* Grid of Export Options (Role-Based) */}
+            <div className="space-y-4">
+              <h4 className="text-xs font-black text-slate-800 flex items-center gap-2">
+                <FileDown className="w-4 h-4 text-indigo-600" />
+                دریافت خروجی‌های مجاز (Export Center)
+              </h4>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {/* 1. Students Roster Export (Admin, Principal, Vice Principals) */}
+                {canExportSchoolWide && (
+                  <div className="bg-white border border-gray-150 rounded-3xl p-5 shadow-xs flex flex-col justify-between hover:border-indigo-200 transition-all">
+                    <div>
+                      <div className="w-10 h-10 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mb-3">
+                        <Users className="w-5 h-5" />
+                      </div>
+                      <h5 className="text-xs font-black text-slate-900">دفتر آمار و پرونده دانش‌آموزان</h5>
+                      <p className="text-[11px] text-gray-500 mt-1 leading-relaxed">
+                        شامل اسامی کل محصلین پایه‌های ۷، ۸، ۹، رمزهای عبور فعال، امتیازات و سوابق.
+                      </p>
+                    </div>
+
+                    <div className="flex gap-2 pt-4 border-t mt-4">
+                      <button
+                        onClick={() => handleExportStudents('excel')}
+                        className="flex-1 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer transition-all"
+                      >
+                        <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+                        اکسل (CSV)
+                      </button>
+                      <button
+                        onClick={() => handleExportStudents('json')}
+                        className="flex-1 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer transition-all"
+                      >
+                        <FileJson className="w-3.5 h-3.5 text-amber-400" />
+                        JSON
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* 2. Staff Directory (Admin Only) */}
+                {isOwner && (
+                  <div className="bg-white border border-gray-150 rounded-3xl p-5 shadow-xs flex flex-col justify-between hover:border-indigo-200 transition-all">
+                    <div>
+                      <div className="w-10 h-10 rounded-2xl bg-purple-50 text-purple-600 flex items-center justify-center mb-3">
+                        <ShieldCheck className="w-5 h-5" />
+                      </div>
+                      <h5 className="text-xs font-black text-slate-900">فهرست کادر دفتری و دبیران</h5>
+                      <p className="text-[11px] text-gray-500 mt-1 leading-relaxed">
+                        مشخصات پرسنلی مدیر، معاونین، دبیران دروس و نوع احکام سازمانی.
+                      </p>
+                    </div>
+
+                    <div className="flex gap-2 pt-4 border-t mt-4">
+                      <button
+                        onClick={() => handleExportStaff('excel')}
+                        className="flex-1 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer transition-all"
+                      >
+                        <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+                        اکسل (CSV)
+                      </button>
+                      <button
+                        onClick={() => handleExportStaff('json')}
+                        className="flex-1 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer transition-all"
+                      >
+                        <FileJson className="w-3.5 h-3.5 text-amber-400" />
+                        JSON
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* 3. Exams and Grades (Admin, Principal, Vice Principals, Teachers) */}
+                <div className="bg-white border border-gray-150 rounded-3xl p-5 shadow-xs flex flex-col justify-between hover:border-indigo-200 transition-all">
+                  <div>
+                    <div className="w-10 h-10 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center mb-3">
+                      <Award className="w-5 h-5" />
+                    </div>
+                    <h5 className="text-xs font-black text-slate-900">آزمون‌ها، سوالات و ریزنمرات</h5>
+                    <p className="text-[11px] text-gray-500 mt-1 leading-relaxed">
+                      {isTeacher 
+                        ? `خروجی کامل آزمون‌ها و نمرات ثبت‌شده برای درس تخصصی "${currentUser.subject}".` 
+                        : 'بانک آزمون‌های فعال، سوالات چندگزینه‌ای و تشریحی، و برگه پاسخ‌نامه‌ها.'}
+                    </p>
+                  </div>
+
+                  <div className="flex gap-2 pt-4 border-t mt-4">
+                    <button
+                      onClick={() => handleExportExamsAndGrades('excel')}
+                      className="flex-1 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer transition-all"
+                    >
+                      <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+                      اکسل (CSV)
+                    </button>
+                    <button
+                      onClick={() => handleExportExamsAndGrades('json')}
+                      className="flex-1 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer transition-all"
+                    >
+                      <FileJson className="w-3.5 h-3.5 text-amber-400" />
+                      JSON
+                    </button>
+                  </div>
+                </div>
+
+                {/* 4. Security & Audit Logs (Admin, Principal, Vice Principal Discipline) */}
+                {(isOwner || isPrincipal || isVicePrincipalDiscipline) && (
+                  <div className="bg-white border border-gray-150 rounded-3xl p-5 shadow-xs flex flex-col justify-between hover:border-indigo-200 transition-all">
+                    <div>
+                      <div className="w-10 h-10 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mb-3">
+                        <ShieldAlert className="w-5 h-5" />
+                      </div>
+                      <h5 className="text-xs font-black text-slate-900">سوابق امنیتی و ممیزی رفتار</h5>
+                      <p className="text-[11px] text-gray-500 mt-1 leading-relaxed">
+                        تراکنش‌های ورود، تغییر رمز عبور، تقلب‌های رصدشده و ردپای IP کاربران.
+                      </p>
+                    </div>
+
+                    <div className="flex gap-2 pt-4 border-t mt-4">
+                      <button
+                        onClick={() => handleExportSecurityLogs('excel')}
+                        className="flex-1 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer transition-all"
+                      >
+                        <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+                        اکسل (CSV)
+                      </button>
+                      <button
+                        onClick={() => handleExportSecurityLogs('json')}
+                        className="flex-1 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer transition-all"
+                      >
+                        <FileJson className="w-3.5 h-3.5 text-amber-400" />
+                        JSON
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Bulk Data Import / Restore Section (Strictly Admin and Principal) */}
+            <div className="bg-white border border-gray-150 rounded-3xl p-6 shadow-xs space-y-4">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-2 border-b pb-3">
+                <div>
+                  <h4 className="text-xs font-black text-slate-900 flex items-center gap-2">
+                    <Upload className="w-4 h-4 text-indigo-600" />
+                    بارگذاری، ورود گروهی و بازیابی پایگاه داده (Import & Restore)
+                  </h4>
+                  <p className="text-[11px] text-gray-500 mt-0.5">
+                    پشتیبانی از ورود فایل‌های JSON (کل مدرسه یا آرایه کاربران) و CSV / Excel لیست دانش‌آموزان
+                  </p>
+                </div>
+
+                {!canImport && (
+                  <span className="text-[10px] bg-rose-50 text-rose-700 border border-rose-200 px-3 py-1 rounded-full font-bold flex items-center gap-1">
+                    <Lock className="w-3 h-3 text-rose-500" />
+                    محدود به مدیر کل و رئیس آموزشگاه
+                  </span>
+                )}
+              </div>
+
+              {canImport ? (
+                <div className="space-y-4">
+                  {/* File Upload Zone */}
+                  <label className="border-2 border-dashed border-indigo-200 hover:border-indigo-400 bg-indigo-50/20 hover:bg-indigo-50/40 rounded-2xl p-6 flex flex-col items-center justify-center text-center cursor-pointer transition-all">
+                    <input
+                      type="file"
+                      accept=".json,.csv,.txt"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) handleProcessImportFile(file);
+                      }}
+                      className="hidden"
+                    />
+                    <div className="w-12 h-12 rounded-2xl bg-indigo-100 text-indigo-600 flex items-center justify-center mb-3">
+                      <Upload className="w-6 h-6" />
+                    </div>
+                    <span className="text-xs font-black text-slate-800">
+                      برای انتخاب یا بارگذاری فایل JSON یا CSV کلیک فرمایید
+                    </span>
+                    <span className="text-[10.5px] text-gray-400 mt-1">
+                      حداکثر حجم مجاز: ۵ مگابایت (فایل‌های استاندارد پشتیبان صفی)
+                    </span>
+                  </label>
+
+                  {/* Preview of Parsed Data */}
+                  {previewImportData && (
+                    <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4.5 space-y-3 animate-fade-in">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-black text-slate-800">پیش‌نمایش داده‌های خوانده‌شده:</span>
+                        <div className="flex gap-2">
+                          <span className="text-[10px] bg-blue-100 text-blue-800 px-2.5 py-0.5 rounded-full font-bold">
+                            {previewImportData.usersCount} کاربر
+                          </span>
+                          <span className="text-[10px] bg-purple-100 text-purple-800 px-2.5 py-0.5 rounded-full font-bold">
+                            {previewImportData.examsCount} آزمون
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap gap-2 pt-2 border-t">
+                        <button
+                          onClick={() => handleConfirmExecuteImport('merge')}
+                          className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-black flex items-center gap-1.5 cursor-pointer shadow-xs transition-all"
+                        >
+                          <Check className="w-4 h-4" />
+                          ادغام با پایگاه داده فعلی (Merge)
+                        </button>
+                        <button
+                          onClick={() => handleConfirmExecuteImport('replace')}
+                          className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-black flex items-center gap-1.5 cursor-pointer shadow-xs transition-all"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5" />
+                          بازنویسی و جایگزینی کامل (Replace)
+                        </button>
+                        <button
+                          onClick={() => setPreviewImportData(null)}
+                          className="px-3 py-2 bg-gray-200 hover:bg-gray-300 text-gray-700 rounded-xl text-xs font-bold cursor-pointer transition-all"
+                        >
+                          انصراف
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="p-6 bg-slate-50 rounded-2xl border text-center space-y-2">
+                  <Lock className="w-8 h-8 text-gray-400 mx-auto" />
+                  <p className="text-xs font-bold text-gray-600">
+                    دسترسی به واردسازی و تغذیه داده‌های سیستمی صرفاً برای حساب کاربری «مدیر کل (ادمین)» و «رئیس آموزشگاه» مجاز است.
+                  </p>
+                </div>
+              )}
             </div>
           </motion.div>
         )}

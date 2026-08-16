@@ -4,13 +4,14 @@
  */
 
 import { AccessLog } from './types';
+import { api } from './lib/api';
 
 let cachedGeo: { ip: string; location: string } | null = null;
+let memoryLogs: AccessLog[] = [];
 
 async function fetchGeoDetails(): Promise<{ ip: string; location: string }> {
   if (cachedGeo) return cachedGeo;
 
-  // Use elegant simulation details immediately to guarantee 0ms latency and avoid any browser Failed to Fetch CORS failures
   const mockIPs = ['188.212.45.19', '5.160.83.144', '94.101.244.11', '151.242.112.56'];
   const mockCities = ['تهران (همراه اول)', 'اصفهان (مخابرات)', 'شیراز (ایرانسل)', 'تبریز (پارس آنلاین)'];
   const randomIdx = Math.floor(Math.random() * mockIPs.length);
@@ -23,6 +24,7 @@ async function fetchGeoDetails(): Promise<{ ip: string; location: string }> {
 }
 
 function getReferrerDescription(): string {
+  if (typeof window === 'undefined') return 'ورود مستقیم';
   const ref = document.referrer;
   const searchParams = new URLSearchParams(window.location.search);
   const source = searchParams.get('source') || searchParams.get('utm_source');
@@ -71,30 +73,38 @@ export async function recordAccessLog(
     ip: geo.ip,
     location: geo.location,
     referrer,
-    userAgent: navigator.userAgent,
+    userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : 'Server',
     details
   };
 
-  const currentLogs = getAccessLogs();
-  currentLogs.unshift(newLog);
-  const trimmed = currentLogs.slice(0, 300);
+  memoryLogs.unshift(newLog);
+  if (memoryLogs.length > 300) {
+    memoryLogs = memoryLogs.slice(0, 300);
+  }
 
-  localStorage.setItem('exam_portal_access_logs_v2', JSON.stringify(trimmed));
+  // Push to Firestore backend asynchronously
+  api.addAccessLog(newLog).catch(err => console.warn('Failed to record log in Firestore:', err.message));
+
   return newLog;
 }
 
 export function getAccessLogs(): AccessLog[] {
-  const stored = localStorage.getItem('exam_portal_access_logs_v2');
-  if (stored) {
-    try {
-      return JSON.parse(stored);
-    } catch (e) {
-      return [];
+  return memoryLogs;
+}
+
+export async function fetchRemoteAccessLogs(): Promise<AccessLog[]> {
+  try {
+    const logs = await api.getAccessLogs();
+    if (logs && logs.length > 0) {
+      memoryLogs = logs;
     }
+    return memoryLogs;
+  } catch (e) {
+    return memoryLogs;
   }
-  return [];
 }
 
 export function clearAccessLogs() {
-  localStorage.setItem('exam_portal_access_logs_v2', JSON.stringify([]));
+  memoryLogs = [];
+  api.clearAccessLogs().catch(err => console.warn('Failed to clear logs in Firestore:', err.message));
 }

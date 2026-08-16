@@ -49,11 +49,32 @@ export interface Exam {
   autoExtendMinutes?: number;
 }
 
+export type UserRole = 
+  | 'admin' 
+  | 'principal' 
+  | 'vice_principal_edu' 
+  | 'vice_principal_discipline' 
+  | 'vice_principal_cultural' 
+  | 'teacher' 
+  | 'student';
+
+export interface WeeklyStudyGoal {
+  id: string;
+  studentId: string;
+  title: string;
+  category: 'science' | 'math' | 'literature' | 'general';
+  targetDays: number;
+  completedDays: number;
+  isCompleted: boolean;
+  dueDate?: string;
+}
+
 export interface UserAccount {
   id: string;
   username: string; // Passcode used to log in (e.g., "123654", "159951", "7001")
   name: string;
-  role: 'admin' | 'principal' | 'teacher' | 'student';
+  role: UserRole;
+  deputyTitle?: string; // Optional custom title e.g. "معاون آموزشی و آزمون‌ها"
   subject?: string; // For teachers
   teacherType?: string; // e.g. "رسمی", "حق‌التدریس"
   grade?: '7' | '8' | '9'; // For students

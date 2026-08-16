@@ -11,6 +11,7 @@ import {
   Trash2, AlertCircle, Quote, Plus, Cpu, Filter, BookOpenText
 } from 'lucide-react';
 import { UserAccount } from '../types';
+import { api } from '../lib/api';
 
 interface ForumComment {
   id: string;
@@ -54,74 +55,20 @@ const SCIENTIFIC_FORMULA_TEMPLATES = [
 ];
 
 export default function CoLearningForum({ currentUser }: CoLearningForumProps) {
-  // Forums persistence key
-  const [questions, setQuestions] = useState<ForumQuestion[]>(() => {
-    const saved = localStorage.getItem('school_forum_questions');
-    if (saved) {
-      try { return JSON.parse(saved); } catch (e) { console.error(e); }
-    }
-    // Seed default fun questions for Munta +3 educational vibes
-    return [
-      {
-        id: 'fq-1',
-        authorId: 'student-seed-1',
-        authorName: 'پرهام طاهری',
-        authorGrade: '9',
-        subject: 'ریاضی',
-        title: 'چگونه ریشه‌های حقیقی معادله درجه دوم را در حالت دلتا منفی تجسم کنیم؟',
-        text: 'دبیر ریاضی امروز اشاره کرد که اگر دلتا منفی باشد ریشه حقیقی نداریم ولی در دنیای اعداد مختلط جواب‌ها کماکان وجود دارند. کسی می‌تونه با فرمول نویسی برامون باز کنه؟',
-        createdAt: '۱۴۰۵/۰۳/۰۱ - ۱۱:۳۰',
-        likes: 12,
-        likedBy: [],
-        isSolved: true,
-        pointsAwarded: 5,
-        comments: [
-          {
-            id: 'fc-1',
-            authorId: 'student-seed-2',
-            authorName: 'کیمیا علیزاده',
-            authorRole: 'student',
-            text: 'پرهام سلام! وقتی دلتا منفی میشه یعنی سهمی محور xها رو قطع نمیکنه. در متوسطه دوم بحث مختلط رو با اضافه شدن شناسه i که به صورت i² = -1 تعریف میشه یاد میگیرم. فرمول کلی ریشه‌ها تبدیل میشه به: x = [-b ± i√|Δ|] / 2a که جوابش دو عدد هم‌نهشت غیرحقیقی هست.',
-            createdAt: '۱۴۰۵/۰۳/۰۱ - ۱۲:۱۵',
-            isAccepted: true,
-            scoreReward: 5
-          }
-        ]
-      },
-      {
-        id: 'fq-2',
-        authorId: 'student-seed-3',
-        authorName: 'سهراب اسدی',
-        authorGrade: '8',
-        subject: 'علوم',
-        title: 'راز موازنه سریع واکنش اکسایش فیزیکی آهن در رطوبت چیست؟',
-        text: 'برای امتحان نهایی فردا موازنه فرمول 4Fe + 3O₂ ➔ 2Fe₂O₃ همیشه یادم میره. آيا روش تستی برای محاسبات ضریب کسرها وجود داره؟',
-        createdAt: '۱۴۰۵/۰۳/۰۲ - ۰۹:۱۵',
-        likes: 7,
-        likedBy: [],
-        isSolved: false,
-        pointsAwarded: 0,
-        comments: [
-          {
-            id: 'fc-2',
-            authorId: 'teacher-seed-1',
-            authorName: 'دبیر ملکی',
-            authorRole: 'teacher',
-            text: 'یک قانون ساده در علوم هست سهراب جان: همواره از پیچیده‌ترین ترکیب شروع کن (یعنی Fe₂O₃). در مولکول ۳ اتم اکسیژن داریم، پس ضریب O₂ را ۳/۲ می‌گذاریم و بعد کل معادله را در ۲ ضرب می‌کنیم تا موازنه ساده و کسری حل شود!',
-            createdAt: '۱۴۰۵/۰۳/۰۲ - ۱۰:۰۰',
-            isAccepted: false,
-            scoreReward: 0
-          }
-        ]
-      }
-    ];
-  });
+  const [questions, setQuestions] = useState<ForumQuestion[]>([]);
+  const [userProfilePoints, setUserProfilePoints] = useState<number>(currentUser.points || 20);
 
-  // Track student reward scores
-  const [userProfilePoints, setUserProfilePoints] = useState<number>(() => {
-    const saved = localStorage.getItem(`points_reward_${currentUser.id}`);
-    return saved ? parseInt(saved) || 20 : 20; // Default base reward points
-  });
+  // Load questions from Firestore API on mount
+  useEffect(() => {
+    let isMounted = true;
+    api.getForumQuestions().then(qs => {
+      if (isMounted && qs && qs.length > 0) {
+        setQuestions(qs);
+      }
+    }).catch(err => console.warn('Failed to load forum questions:', err));
+
+    return () => { isMounted = false; };
+  }, []);
 
   // UI Filter states
   const [subjectFilter, setSubjectFilter] = useState<'all' | 'علوم' | 'ریاضی' | 'ادبیات' | 'عمومی'>('all');
@@ -136,15 +83,6 @@ export default function CoLearningForum({ currentUser }: CoLearningForumProps) {
   // Comment reply state (mapped by question ID)
   const [newCommentText, setNewCommentText] = useState<{ [qId: string]: string }>({});
 
-  // Sync back to local storage
-  useEffect(() => {
-    localStorage.setItem('school_forum_questions', JSON.stringify(questions));
-  }, [questions]);
-
-  useEffect(() => {
-    localStorage.setItem(`points_reward_${currentUser.id}`, String(userProfilePoints));
-  }, [userProfilePoints, currentUser.id]);
-
   // Insert Formula directly into textbox
   const insertFormulaToQuestion = (code: string) => {
     setNewText(prev => prev + ` [ ${code} ] `);
@@ -158,7 +96,7 @@ export default function CoLearningForum({ currentUser }: CoLearningForumProps) {
   };
 
   // Submit New Question (Earns +1 Reward Point)
-  const handleCreateQuestion = (e: React.FormEvent) => {
+  const handleCreateQuestion = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTitle.trim() || !newText.trim()) {
       alert('لطفاً عنوان و متن پرسش علمی خود را بنویسید.');
@@ -191,8 +129,12 @@ export default function CoLearningForum({ currentUser }: CoLearningForumProps) {
     };
 
     setQuestions([newQ, ...questions]);
-    setUserProfilePoints(prev => prev + 1); // +1 core point for asking!
+    setUserProfilePoints(prev => prev + 1);
     
+    // Push to backend Firestore
+    api.createForumQuestion(newQ).catch(err => console.warn('Sync forum question failed:', err));
+    api.rewardPoints(currentUser.id, 1).catch(() => {});
+
     // Reset Form
     setNewTitle('');
     setNewText('');
@@ -225,9 +167,11 @@ export default function CoLearningForum({ currentUser }: CoLearningForumProps) {
       }
       return q;
     }));
+
+    api.likeForumQuestion(qId, currentUser.id).catch(err => console.warn('Sync like failed:', err));
   };
 
-  // Post Comment on Question (If student, earns nothing immediately. If approved, earns +5)
+  // Post Comment on Question
   const handlePostComment = (qId: string) => {
     const text = newCommentText[qId]?.trim() || '';
     if (!text) return;
@@ -262,6 +206,8 @@ export default function CoLearningForum({ currentUser }: CoLearningForumProps) {
       return q;
     }));
 
+    api.addForumComment(qId, newComment).catch(err => console.warn('Sync comment failed:', err));
+
     // Reset specific textfield
     setNewCommentText(prev => ({ ...prev, [qId]: '' }));
   };
@@ -284,13 +230,11 @@ export default function CoLearningForum({ currentUser }: CoLearningForumProps) {
       return q;
     }));
 
+    api.resolveForumQuestion(qId, commentId, responderId, 5).catch(err => console.warn('Sync resolve failed:', err));
+
     // Raise points of the responder
     if (responderId === currentUser.id) {
       setUserProfilePoints(prev => prev + 5);
-    } else {
-      // Temporarily store peer points in localStorage
-      const prevPoints = parseInt(localStorage.getItem(`points_reward_${responderId}`) || '20');
-      localStorage.setItem(`points_reward_${responderId}`, String(prevPoints + 5));
     }
 
     alert('🏆 پاسخ علمی برگذیده پذیرفته شد! نمره طلا +۵ برای پاسخ‌دهنده در کارنامه پورتال ثبت گردید.');

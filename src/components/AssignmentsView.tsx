@@ -13,6 +13,7 @@ import {
 import { Assignment, AssignmentSubmission, UserAccount } from '../types';
 import { getAssignments, saveAssignments, getUsers } from '../data';
 import { recordAccessLog } from '../tracker';
+import { api } from '../lib/api';
 
 interface AssignmentsViewProps {
   currentUser: UserAccount;
@@ -42,9 +43,18 @@ export default function AssignmentsView({ currentUser, onLogUpdated }: Assignmen
   const [studentScore, setStudentScore] = useState<string>('20');
   const [saveGradingSuccess, setSaveGradingSuccess] = useState('');
 
-  // Load assignments
+  // Load assignments from Firestore API
   useEffect(() => {
-    setAssignments(getAssignments());
+    let isMounted = true;
+    api.getAssignments().then(fetched => {
+      if (isMounted) {
+        setAssignments(fetched || []);
+      }
+    }).catch(() => {
+      if (isMounted) setAssignments(getAssignments());
+    });
+
+    return () => { isMounted = false; };
   }, []);
 
   const handleSaveAssignments = (newAssignments: Assignment[]) => {

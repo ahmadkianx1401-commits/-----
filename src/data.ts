@@ -3,7 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { Exam, SystemConfig, UserAccount, Assignment, AttendanceRecord, ClassSession } from './types';
+import { Exam, SystemConfig, UserAccount, Assignment, AttendanceRecord, ClassSession, Announcement } from './types';
+import { api } from './lib/api';
 
 export const DEFAULT_CONFIG: SystemConfig = {
   adminPasscode: 'ahmadkianx1401',
@@ -21,46 +22,15 @@ export const DEFAULT_CONFIG: SystemConfig = {
   enableAssignments: true
 };
 
-export function getAttendance(): AttendanceRecord[] {
-  const stored = localStorage.getItem('exam_portal_attendance_v2');
-  if (stored) {
-    try {
-      return JSON.parse(stored);
-    } catch (e) {
-      return [];
-    }
-  }
-  return [];
-}
-
-export function saveAttendance(attendance: AttendanceRecord[]) {
-  localStorage.setItem('exam_portal_attendance_v2', JSON.stringify(attendance));
-}
-
-export function getClassSessions(): ClassSession[] {
-  const stored = localStorage.getItem('exam_portal_sessions_v2');
-  if (stored) {
-    try {
-      return JSON.parse(stored);
-    } catch (e) {
-      return [];
-    }
-  }
-  return [];
-}
-
-export function saveClassSessions(sessions: ClassSession[]) {
-  localStorage.setItem('exam_portal_sessions_v2', JSON.stringify(sessions));
-}
-
-
-
 export const INITIAL_USERS: UserAccount[] = [
   {
     id: 'user-admin',
     username: 'ahmadkianx1401',
     name: 'احمد کیان حسینی نسب',
     role: 'admin',
+    points: 5000,
+    assetsValue: 5000,
+    purchasedItems: [],
     passwordHistory: []
   },
   {
@@ -68,92 +38,143 @@ export const INITIAL_USERS: UserAccount[] = [
     username: '999888',
     name: 'مدیر آموزشگاه',
     role: 'principal',
+    points: 5000,
+    assetsValue: 5000,
+    purchasedItems: [],
     passwordHistory: []
   }
 ];
 
 export const INITIAL_EXAMS: Exam[] = [];
 
+// In-Memory Fast Cache for instant client rendering
+let memoryConfig: SystemConfig = DEFAULT_CONFIG;
+let memoryUsers: UserAccount[] = INITIAL_USERS;
+let memoryExams: Exam[] = INITIAL_EXAMS;
+let memoryAssignments: Assignment[] = [];
+let memoryAttendance: AttendanceRecord[] = [];
+let memorySessions: ClassSession[] = [];
+let memoryAnnouncements: Announcement[] = [];
+
+// 1. Attendance
+export function getAttendance(): AttendanceRecord[] {
+  return memoryAttendance;
+}
+
+export function saveAttendance(attendance: AttendanceRecord[]) {
+  memoryAttendance = attendance;
+  api.saveAttendance(attendance).catch(err => console.warn('Sync attendance failed:', err.message));
+}
+
+// 2. Class Sessions
+export function getClassSessions(): ClassSession[] {
+  return memorySessions;
+}
+
+export function saveClassSessions(sessions: ClassSession[]) {
+  memorySessions = sessions;
+}
+
+// 3. System Config
 export function getSystemConfig(): SystemConfig {
-  const stored = localStorage.getItem('exam_portal_config_v2');
-  if (stored) {
-    try {
-      const parsed = JSON.parse(stored);
-      const keys = parsed.deepseekKeys || [];
-      const hasAnyNewKey = keys.some((k: string) => 
-        k === 'sk-b373227c1d1f4716a1d93c1b42cd315c' || 
-        k === 'sk-37fc58617e9a4d5ea42aa39a3cc5a22e' || 
-        k === 'sk-cca5f4f6d3564de3b0776ac5413d374d' || 
-        k === 'sk-ad57e86749b94e4aafc7d21ed4766182'
-      );
-      if (!hasAnyNewKey) {
-        parsed.deepseekKeys = DEFAULT_CONFIG.deepseekKeys;
-        localStorage.setItem('exam_portal_config_v2', JSON.stringify(parsed));
-      }
-      return parsed;
-    } catch (e) {
-      return DEFAULT_CONFIG;
-    }
-  }
-  return DEFAULT_CONFIG;
+  return memoryConfig;
 }
 
 export function saveSystemConfig(config: SystemConfig) {
-  localStorage.setItem('exam_portal_config_v2', JSON.stringify(config));
+  memoryConfig = config;
+  api.updateConfig(config).catch(err => console.warn('Sync config failed:', err.message));
 }
 
+// 4. Users
 export function getUsers(): UserAccount[] {
-  const stored = localStorage.getItem('exam_portal_users_v2');
-  if (stored) {
-    try {
-      const parsed = JSON.parse(stored) as UserAccount[];
-      // Keep only non-teacher accounts as requested (only manager and logged-in student)
-      const filtered = parsed.filter(u => u.role !== 'teacher');
-      if (filtered.length === 0) {
-        return INITIAL_USERS;
-      }
-      return filtered;
-    } catch (e) {
-      return INITIAL_USERS;
-    }
-  }
-  localStorage.setItem('exam_portal_users_v2', JSON.stringify(INITIAL_USERS));
-  return INITIAL_USERS;
+  return memoryUsers;
 }
 
 export function saveUsers(users: UserAccount[]) {
-  localStorage.setItem('exam_portal_users_v2', JSON.stringify(users));
+  memoryUsers = users;
 }
 
+// 5. Exams
 export function getExams(): Exam[] {
-  const stored = localStorage.getItem('exam_portal_exams_v2');
-  if (stored) {
-    try {
-      return JSON.parse(stored);
-    } catch (e) {
-      return INITIAL_EXAMS;
-    }
-  }
-  localStorage.setItem('exam_portal_exams_v2', JSON.stringify(INITIAL_EXAMS));
-  return INITIAL_EXAMS;
+  return memoryExams;
 }
 
 export function saveExams(exams: Exam[]) {
-  localStorage.setItem('exam_portal_exams_v2', JSON.stringify(exams));
+  memoryExams = exams;
 }
 
+// 6. Assignments
 export function getAssignments(): Assignment[] {
-  const stored = localStorage.getItem('exam_portal_assignments_v2');
-  if (stored) {
-    try {
-      return JSON.parse(stored);
-    } catch (e) {
-      return [];
-    }
-  }
-  return [];
+  return memoryAssignments;
 }
 
 export function saveAssignments(assignments: Assignment[]) {
-  localStorage.setItem('exam_portal_assignments_v2', JSON.stringify(assignments));
+  memoryAssignments = assignments;
+}
+
+// 7. Announcements
+export function getAnnouncements(): Announcement[] {
+  return memoryAnnouncements;
+}
+
+// -------------------------------------------------------------
+// Asynchronous Initial Full Hydration from Firestore Backend
+// -------------------------------------------------------------
+export async function initializeDatabaseState(): Promise<{
+  config: SystemConfig;
+  users: UserAccount[];
+  exams: Exam[];
+  assignments: Assignment[];
+  attendance: AttendanceRecord[];
+  sessions: ClassSession[];
+  announcements: Announcement[];
+}> {
+  try {
+    const [
+      fetchedConfig,
+      fetchedUsers,
+      fetchedExams,
+      fetchedAssignments,
+      fetchedAttendance,
+      fetchedSessions,
+      fetchedAnnouncements
+    ] = await Promise.all([
+      api.getConfig().catch(() => DEFAULT_CONFIG),
+      api.getUsers().catch(() => INITIAL_USERS),
+      api.getExams().catch(() => []),
+      api.getAssignments().catch(() => []),
+      api.getAttendance().catch(() => []),
+      api.getClassSessions().catch(() => []),
+      api.getAnnouncements().catch(() => [])
+    ]);
+
+    memoryConfig = fetchedConfig || DEFAULT_CONFIG;
+    memoryUsers = (fetchedUsers && fetchedUsers.length > 0) ? fetchedUsers : INITIAL_USERS;
+    memoryExams = fetchedExams || [];
+    memoryAssignments = fetchedAssignments || [];
+    memoryAttendance = fetchedAttendance || [];
+    memorySessions = fetchedSessions || [];
+    memoryAnnouncements = fetchedAnnouncements || [];
+
+    return {
+      config: memoryConfig,
+      users: memoryUsers,
+      exams: memoryExams,
+      assignments: memoryAssignments,
+      attendance: memoryAttendance,
+      sessions: memorySessions,
+      announcements: memoryAnnouncements
+    };
+  } catch (error: any) {
+    console.error('Error during database state initialization:', error);
+    return {
+      config: memoryConfig,
+      users: memoryUsers,
+      exams: memoryExams,
+      assignments: memoryAssignments,
+      attendance: memoryAttendance,
+      sessions: memorySessions,
+      announcements: memoryAnnouncements
+    };
+  }
 }
