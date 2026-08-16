@@ -139,7 +139,7 @@ export interface SystemConfig {
 export interface AccessLog {
   id: string;
   username: string;
-  role: 'admin' | 'principal' | 'teacher' | 'student' | 'anonymous';
+  role: UserRole | 'anonymous' | string;
   action: 'login' | 'logout' | 'initial_visit' | 'view_exam' | 'save_grade' | 'cheat_attempt' | 'password_changed' | 'user_created' | 'user_deleted' | 'exam_started' | 'exam_submitted' | 'ai_question_generation' | 'assignment_created' | 'assignment_submitted' | 'assignment_graded';
   timestamp: string; // Persian formatted date and time
   ip: string;

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { AccessLog } from './types';
+import { AccessLog, UserRole } from './types';
 import { api } from './lib/api';
 
 let cachedGeo: { ip: string; location: string } | null = null;
@@ -47,7 +47,7 @@ function getReferrerDescription(): string {
 
 export async function recordAccessLog(
   username: string,
-  role: 'admin' | 'principal' | 'teacher' | 'student' | 'anonymous',
+  role: UserRole | 'anonymous' | string,
   action: 'login' | 'logout' | 'initial_visit' | 'view_exam' | 'save_grade' | 'cheat_attempt' | 'password_changed' | 'user_created' | 'user_deleted' | 'exam_started' | 'exam_submitted' | 'ai_question_generation' | 'assignment_created' | 'assignment_submitted' | 'assignment_graded',
   details?: string
 ): Promise<AccessLog> {
